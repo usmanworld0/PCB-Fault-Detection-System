@@ -1,5 +1,15 @@
 import { getSupabase } from "@/lib/supabase";
-import { apiFetch, setStoredToken, getStoredToken } from "./client";
+import {
+  ApiError,
+  apiFetch,
+  clearStoredAuth,
+  getCachedUser,
+  getStoredToken,
+  isJwtExpiringSoon,
+  refreshAccessToken,
+  setCachedUser,
+  setStoredToken,
+} from "./client";
 import { LoginResponse } from "@/types/api";
 import type { User, UserRole } from "@/types/models";
 
@@ -92,11 +102,7 @@ export async function login(email: string, password: string): Promise<LoginRespo
 }
 
 export async function getMe(): Promise<User> {
-  const token = getStoredToken();
-  if (!token) {
-    throw new Error("Not authenticated");
-  }
-
+  let token = getStoredToken();
   const supabase = getSupabase();
   const adminNotificationEmail = (
     process.env.ADMIN_NOTIFICATION_EMAIL ||
@@ -104,15 +110,37 @@ export async function getMe(): Promise<User> {
     "world.usman.business@gmail.com"
   ).toLowerCase();
 
-  // 1. Primary: Native Supabase Auth session
+  // 1. Primary: Native Supabase Auth session (auto-refresh if access token is missing or near expiry)
   try {
     let authUser: any = null;
 
-    // Check active session first
     const { data: sessionData } = await supabase.auth.getSession();
-    if (sessionData?.session?.user) {
-      authUser = sessionData.session.user;
-    } else {
+    let activeSession = sessionData?.session ?? null;
+
+    if (
+      activeSession &&
+      activeSession.expires_at &&
+      activeSession.expires_at * 1000 <= Date.now() + 60_000
+    ) {
+      const freshToken = await refreshAccessToken();
+      if (freshToken) {
+        const { data: updatedSession } = await supabase.auth.getSession();
+        activeSession = updatedSession?.session ?? activeSession;
+      }
+    } else if (!activeSession && (!token || isJwtExpiringSoon(token))) {
+      const freshToken = await refreshAccessToken();
+      if (freshToken) {
+        token = freshToken;
+        const { data: updatedSession } = await supabase.auth.getSession();
+        activeSession = updatedSession?.session ?? null;
+      }
+    }
+
+    if (activeSession?.access_token) {
+      token = activeSession.access_token;
+      setStoredToken(token);
+      authUser = activeSession.user;
+    } else if (token) {
       const { data, error } = await supabase.auth.getUser(token);
       if (!error && data?.user) {
         authUser = data.user;
@@ -157,7 +185,7 @@ export async function getMe(): Promise<User> {
           undefined;
       }
 
-      return {
+      const resolvedUser: User = {
         id: authUser.id,
         email: normEmail,
         role: role || "engineer",
@@ -165,28 +193,40 @@ export async function getMe(): Promise<User> {
         created_at: authUser.created_at,
         avatar_url: avatarUrl || null,
       };
+      setCachedUser(resolvedUser);
+      return resolvedUser;
     }
   } catch {
     // Continue to fallback
   }
 
-  // 2. Try backend API
+  if (!token) {
+    throw new ApiError("Not authenticated", 401);
+  }
+
+  // 2. Try backend API (supports non-expiring backend HS256 JWTs)
   try {
-    return await apiFetch<User>("/auth/me");
-  } catch {
+    const apiUser = await apiFetch<User>("/auth/me");
+    setCachedUser(apiUser);
+    return apiUser;
+  } catch (err: any) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      throw err;
+    }
+
     // 3. Fallback: Decode session token if locally signed session
     if (token.startsWith("pcb_session_")) {
       try {
         const payload = JSON.parse(atob(token.replace("pcb_session_", "")));
         if (payload.exp && Date.now() > payload.exp) {
-          throw new Error("Session expired");
+          throw new ApiError("Session expired", 401);
         }
         const localAvatar = typeof window !== "undefined"
           ? (localStorage.getItem(`pcb_avatar_${payload.id}`) ||
              localStorage.getItem(`pcb_avatar_${payload.email}`) ||
              localStorage.getItem("pcb_current_avatar") || null)
           : null;
-        return {
+        const localUser: User = {
           id: payload.id,
           email: payload.email,
           role: payload.role,
@@ -194,14 +234,20 @@ export async function getMe(): Promise<User> {
           created_at: new Date().toISOString(),
           avatar_url: localAvatar,
         };
+        setCachedUser(localUser);
+        return localUser;
       } catch {
-        throw new Error("Invalid session");
+        throw new ApiError("Invalid session", 401);
       }
     }
 
-    // Never return a broken mock admin that prevents data loading.
-    // Throw so that AuthContext clears invalid credentials and allows clean sign-in.
-    throw new Error("Session expired. Please sign in again.");
+    // Preserve session across transient network/backend outages using cached profile
+    const cached = getCachedUser<User>();
+    if (cached && cached.email) {
+      return cached;
+    }
+
+    throw new ApiError("Session expired. Please sign in again.", 401);
   }
 }
 
@@ -212,7 +258,7 @@ export async function logout(): Promise<void> {
   } catch {
     // ignore
   }
-  setStoredToken(null);
+  clearStoredAuth();
   if (typeof window !== "undefined") {
     window.location.href = "/login";
   }

@@ -2,8 +2,15 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { User, UserRole } from "@/types/models";
-import { getStoredToken, setStoredToken } from "@/lib/api/client";
+import {
+  ApiError,
+  clearStoredAuth,
+  getCachedUser,
+  getStoredToken,
+  setStoredToken,
+} from "@/lib/api/client";
 import { getMe, login as apiLogin, logout as apiLogout, updateUserAvatar } from "@/lib/api/auth";
+import { getSupabase } from "@/lib/supabase";
 
 interface AuthContextType {
   user: User | null;
@@ -25,21 +32,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const refreshUser = async () => {
-    const currentToken = getStoredToken();
-    if (!currentToken) {
-      setUser(null);
-      setToken(null);
-      setIsLoading(false);
-      return;
-    }
     try {
-      setToken(currentToken);
       const currentUser = await getMe();
+      setToken(getStoredToken());
       setUser(currentUser);
     } catch (err) {
-      setStoredToken(null);
-      setUser(null);
-      setToken(null);
+      const isAuthFailure =
+        err instanceof ApiError && (err.status === 401 || err.status === 403);
+      const cached = getCachedUser<User>();
+      const existingToken = getStoredToken();
+
+      if (!isAuthFailure && existingToken && cached?.email) {
+        setToken(existingToken);
+        setUser(cached);
+      } else {
+        clearStoredAuth();
+        setUser(null);
+        setToken(null);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -47,14 +57,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshUser();
+
+    const supabase = getSupabase();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (
+        (event === "TOKEN_REFRESHED" ||
+          event === "SIGNED_IN" ||
+          event === "USER_UPDATED") &&
+        session?.access_token
+      ) {
+        setStoredToken(session.access_token);
+        setToken(session.access_token);
+      } else if (event === "SIGNED_OUT") {
+        clearStoredAuth();
+        setUser(null);
+        setToken(null);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   const login = async (email: string, pass: string) => {
     setIsLoading(true);
     try {
       const res = await apiLogin(email, pass);
-      setToken(res.access_token);
       const currentUser = await getMe();
+      setToken(getStoredToken() || res.access_token);
       setUser(currentUser);
     } finally {
       setIsLoading(false);
@@ -63,6 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     apiLogout();
+    clearStoredAuth();
     setUser(null);
     setToken(null);
   };

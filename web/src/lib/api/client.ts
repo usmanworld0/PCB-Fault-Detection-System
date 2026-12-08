@@ -1,4 +1,8 @@
+import { getSupabase } from "@/lib/supabase";
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const TOKEN_STORAGE_KEY = "pcb_access_token";
+const CACHED_USER_STORAGE_KEY = "pcb_cached_user";
 
 export class ApiError extends Error {
   status: number;
@@ -14,23 +18,116 @@ export class ApiError extends Error {
 
 export function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem("pcb_access_token");
+  return localStorage.getItem(TOKEN_STORAGE_KEY);
 }
 
 export function setStoredToken(token: string | null): void {
   if (typeof window === "undefined") return;
   if (token) {
-    localStorage.setItem("pcb_access_token", token);
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
   } else {
-    localStorage.removeItem("pcb_access_token");
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
   }
+}
+
+export function getCachedUser<T = any>(): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(CACHED_USER_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedUser(user: unknown | null): void {
+  if (typeof window === "undefined") return;
+  if (user) {
+    try {
+      localStorage.setItem(CACHED_USER_STORAGE_KEY, JSON.stringify(user));
+    } catch {
+      // Ignore storage quota errors
+    }
+  } else {
+    localStorage.removeItem(CACHED_USER_STORAGE_KEY);
+  }
+}
+
+export function clearStoredAuth(): void {
+  setStoredToken(null);
+  setCachedUser(null);
+}
+
+export function isJwtExpiringSoon(token: string, bufferMs = 60_000): boolean {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp === "number") {
+      return payload.exp * 1000 <= Date.now() + bufferMs;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+let refreshPromise: Promise<string | null> | null = null;
+
+/**
+ * Attempts to obtain a fresh access token from Supabase's persisted session/refresh token.
+ * Deduplicates concurrent refresh calls across parallel requests.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    try {
+      const supabase = getSupabase();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const current = sessionData?.session;
+
+      if (
+        current?.access_token &&
+        (!current.expires_at || current.expires_at * 1000 > Date.now() + 60_000)
+      ) {
+        setStoredToken(current.access_token);
+        return current.access_token;
+      }
+
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      const nextToken = refreshed?.session?.access_token || null;
+      if (nextToken) {
+        setStoredToken(nextToken);
+        return nextToken;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
 }
 
 export async function apiFetch<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  _retried = false
 ): Promise<T> {
-  const token = getStoredToken();
+  let token = getStoredToken();
+  if (!endpoint.startsWith("/auth/login") && (!token || isJwtExpiringSoon(token))) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      token = refreshed;
+    }
+  }
+
   const headers = new Headers(options.headers || {});
 
   if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
@@ -50,8 +147,20 @@ export async function apiFetch<T>(
     });
 
     if (res.status === 401) {
+      if (!_retried && !endpoint.startsWith("/auth/login")) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed && refreshed !== token) {
+          const retryHeaders = new Headers(options.headers || {});
+          if (!retryHeaders.has("Content-Type") && !(options.body instanceof FormData)) {
+            retryHeaders.set("Content-Type", "application/json");
+          }
+          retryHeaders.set("Authorization", `Bearer ${refreshed}`);
+          return apiFetch<T>(endpoint, { ...options, headers: retryHeaders }, true);
+        }
+      }
+
       if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-        setStoredToken(null);
+        clearStoredAuth();
         window.location.href = "/login?expired=1";
       }
       throw new ApiError("Session expired. Please sign in again.", 401);

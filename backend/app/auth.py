@@ -26,9 +26,11 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def create_access_token(user: User) -> str:
     settings = get_settings()
-    expires = datetime.now(timezone.utc) + timedelta(hours=settings.jwt_expire_hours)
+    payload = {"sub": str(user.id), "email": user.email, "role": user.role.value}
+    if settings.jwt_expire_hours > 0:
+        payload["exp"] = datetime.now(timezone.utc) + timedelta(hours=settings.jwt_expire_hours)
     return jwt.encode(
-        {"sub": str(user.id), "email": user.email, "role": user.role.value, "exp": expires},
+        payload,
         settings.jwt_secret,
         algorithm="HS256",
     )

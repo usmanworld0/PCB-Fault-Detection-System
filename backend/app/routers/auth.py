@@ -69,8 +69,9 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
                 ))
                 db.commit()
 
+                token = create_access_token(user) if settings.jwt_expire_hours <= 0 else (data.get("access_token") or create_access_token(user))
                 return TokenResponse(
-                    access_token=data.get("access_token"),
+                    access_token=token,
                     role=matched_role,
                     user_id=user.id,
                     email=user.email,

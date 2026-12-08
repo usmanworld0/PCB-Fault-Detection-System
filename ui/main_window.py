@@ -3,16 +3,18 @@ import threading
 from pathlib import Path
 
 import cv2
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QSettings, QThread, Signal
 from PySide6.QtGui import QImage, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QMainWindow, QPushButton, QSizePolicy, QSlider,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QFrame, QMessageBox)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
+                               QPushButton, QSizePolicy, QSlider, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget, QFrame, QMessageBox)
 
 from core import store
 from core.detector import list_models
 from core.draw import draw_detections
-from core.sources import FolderSource, WebcamSource, read_image
+from core.sources import (FolderSource, WifiCameraSource, read_image,
+                          stream_source_label, validate_stream_url)
 from core.sync import sync_pending
 from core.models_sync import sync_models
 from core.compare import compare_all
@@ -26,6 +28,7 @@ MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 class ImageView(QLabel):
     def __init__(self, title):
         super().__init__(title)
+        self._title = title
         self.setAlignment(Qt.AlignCenter)
         self.setMinimumSize(300, 300)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
@@ -38,6 +41,11 @@ class ImageView(QLabel):
         self._pix = QPixmap.fromImage(QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888).copy())
         self._refresh()
 
+    def clear_image(self):
+        self._pix = None
+        self.clear()
+        self.setText(self._title)
+
     def _refresh(self):
         if self._pix:
             self.setPixmap(self._pix.scaled(self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
@@ -48,48 +56,56 @@ class ImageView(QLabel):
 
 
 class LiveWorker(QThread):
-    """Reads frames and runs the model off the UI thread in an isolated worker context.
-    Prevents DirectShow COM collisions with native Windows dialogs and race conditions."""
-    frame_ready = Signal(object, object)
+    """Streams live frames from a Wi-Fi camera off the UI thread."""
+    frame_ready = Signal(object)
+    status_changed = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, camera_index, detector, conf, model_lock):
+    def __init__(self, stream_url):
         super().__init__()
-        self.camera_index = camera_index
-        self.detector = detector
-        self.conf = conf
-        self.model_lock = model_lock
+        self.stream_url = stream_url
         self._running = True
         self.source = None
 
     def run(self):
         try:
-            # Initialize WebcamSource strictly on this worker thread
-            self.source = WebcamSource(self.camera_index)
+            self.status_changed.emit("Connecting to Wi-Fi camera...")
+            self.source = WifiCameraSource(
+                self.stream_url,
+                open_timeout_ms=3000,
+                read_timeout_ms=3000,
+            )
             if not self.source.is_open():
-                if self._running:
-                    self.failed.emit("Could not open camera device")
+                if self._running and not self.isInterruptionRequested():
+                    self.failed.emit(
+                        "Could not connect to Wi-Fi camera stream.\n"
+                        "Check the stream URL/address, camera power, and Wi-Fi connection."
+                    )
                 return
 
-            while self._running:
+            self.status_changed.emit(f"Live feed connected ({stream_source_label(self.stream_url)})")
+            consecutive_failures = 0
+
+            while self._running and not self.isInterruptionRequested():
                 if not self.source:
                     break
                 ok, frame = self.source.read()
-                if not ok or not self._running:
-                    if self._running:
-                        self.failed.emit("Could not read from the camera")
+                if not self._running or self.isInterruptionRequested():
                     break
-
-                with self.model_lock:
-                    if not self._running:
+                if not ok or frame is None:
+                    consecutive_failures += 1
+                    if consecutive_failures >= 15:
+                        self.failed.emit("Wi-Fi camera stream timed out or disconnected.")
                         break
-                    prediction = self.detector.predict(frame, self.conf)
+                    self.msleep(100)
+                    continue
 
-                if self._running:
-                    self.frame_ready.emit(frame, prediction)
+                consecutive_failures = 0
+                if self._running and not self.isInterruptionRequested():
+                    self.frame_ready.emit(frame)
         except Exception as e:
-            if self._running:
-                self.failed.emit(f"Camera error: {e}")
+            if self._running and not self.isInterruptionRequested():
+                self.failed.emit(f"Wi-Fi camera error: {e}")
         finally:
             if self.source:
                 try:
@@ -98,25 +114,68 @@ class LiveWorker(QThread):
                     pass
                 self.source = None
 
-    def stop(self):
+    def request_stop(self):
         self._running = False
+        self.requestInterruption()
+
+    def stop(self, wait_ms=4000):
+        self.request_stop()
+        # Let FFmpeg read/open timeout unwind cleanly on the worker thread
+        self.wait(wait_ms)
+
+
+class WifiCameraDialog(QDialog):
+    """Modal prompt asking the operator for a Wi-Fi / IP camera stream URL."""
+
+    def __init__(self, initial_url: str = "", parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Connect Wi-Fi Camera")
+        self.setMinimumWidth(460)
+        self.stream_url = ""
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(8)
+
+        lbl_prompt = QLabel("Enter Wi-Fi camera stream URL or address:")
+        lbl_prompt.setStyleSheet("font-weight: bold;")
+        layout.addWidget(lbl_prompt)
+
+        self.url_input = QLineEdit(initial_url)
+        self.url_input.setPlaceholderText("http://192.168.1.50:8080/video or rtsp://user:pass@192.168.1.50:554/stream1")
+        layout.addWidget(self.url_input)
+
+        lbl_examples = QLabel(
+            "Common formats:\n"
+            "• IP Webcam (Android): http://<phone-ip>:8080/video\n"
+            "• ESP32-CAM: http://<device-ip>:81/stream\n"
+            "• RTSP IP Camera: rtsp://username:password@<camera-ip>:554/stream1"
+        )
+        lbl_examples.setStyleSheet("color: #64748b; font-size: 11px;")
+        layout.addWidget(lbl_examples)
+
+        self.lbl_error = QLabel("")
+        self.lbl_error.setStyleSheet("color: #dc2626; font-size: 11px;")
+        self.lbl_error.setWordWrap(True)
+        self.lbl_error.hide()
+        layout.addWidget(self.lbl_error)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("Connect")
+        buttons.accepted.connect(self._on_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        self.url_input.selectAll()
+        self.url_input.setFocus()
+
+    def _on_accept(self):
         try:
-            self.frame_ready.disconnect()
-        except Exception:
-            pass
-        try:
-            self.failed.disconnect()
-        except Exception:
-            pass
-        if self.source:
-            try:
-                self.source.release()
-            except Exception:
-                pass
-            self.source = None
-        if not self.wait(500):
-            self.terminate()
-            self.wait(200)
+            self.stream_url = validate_stream_url(self.url_input.text())
+        except ValueError as e:
+            self.lbl_error.setText(str(e))
+            self.lbl_error.show()
+            return
+        self.accept()
 
 
 class MainWindow(QMainWindow):
@@ -133,6 +192,10 @@ class MainWindow(QMainWindow):
         self.detector = None
         self.source = None
         self.worker = None
+        self._retiring_workers = set()
+        self._latest_live_frame = None
+        self.live_source_label = "live"
+        self._settings = QSettings("PCB-Vision", "InspectionStation")
         self.current = None       # (frame, name)
         self.last = None          # (frame, annotated, result, name)
         self.last_autosave = 0.0
@@ -282,6 +345,24 @@ class MainWindow(QMainWindow):
             if idx >= 0:
                 self.model_box.setCurrentIndex(idx)
         self.btn_live = QPushButton("Start live feed")
+        self.btn_capture = QPushButton("Capture && Inspect")
+        self.btn_capture.setEnabled(False)
+        self.btn_capture.setStyleSheet("""
+            QPushButton {
+                background-color: #0284c7;
+                color: #ffffff;
+                font-weight: bold;
+                padding: 6px;
+                border-radius: 4px;
+            }
+            QPushButton:hover:enabled {
+                background-color: #0369a1;
+            }
+            QPushButton:disabled {
+                background-color: #cbd5e1;
+                color: #64748b;
+            }
+        """)
         self.btn_image = QPushButton("Select image")
         self.btn_folder = QPushButton("Select folder")
         self.btn_prev = QPushButton("Previous")
@@ -302,7 +383,7 @@ class MainWindow(QMainWindow):
         left.addSpacing(6)
         left.addWidget(pcb_frame)
         left.addSpacing(6)
-        for w in (QLabel("Model Architecture"), self.model_box, self.btn_live, self.btn_image, self.btn_folder,
+        for w in (QLabel("Model Architecture"), self.model_box, self.btn_live, self.btn_capture, self.btn_image, self.btn_folder,
                   self.btn_prev, self.btn_next, self.conf_label, self.conf, self.chk_auto,
                   self.btn_save, self.btn_sync, self.btn_models_sync, self.btn_compare):
             left.addWidget(w)
@@ -344,6 +425,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(holder)
 
         self.btn_live.clicked.connect(self.toggle_live)
+        self.btn_capture.clicked.connect(self.capture_and_inspect)
         self.btn_image.clicked.connect(self.open_image)
         self.btn_folder.clicked.connect(self.open_folder)
         self.btn_prev.clicked.connect(lambda: self.step(-1))
@@ -432,21 +514,17 @@ class MainWindow(QMainWindow):
             return
         with self.model_lock:
             self.detector = new_detector
-            if self.worker:
-                self.worker.detector = self.detector
         self.statusBar().showMessage(f"Model loaded: {label}")
-        if self.current and not self.worker:
-            self.run_on(*self.current)
+        if self.current:
+            self.run_on(*self.current, update_input=not bool(self.worker))
 
     def conf_value(self):
         return self.conf.value() / 100.0
 
     def on_conf(self):
         self.conf_label.setText(f"Confidence: {self.conf_value():.2f}")
-        if self.worker:
-            self.worker.conf = self.conf_value()
-        elif self.current:
-            self.run_on(*self.current)
+        if self.current:
+            self.run_on(*self.current, update_input=not bool(self.worker))
 
     # ---- sources ----
     def open_image(self):
@@ -476,25 +554,85 @@ class MainWindow(QMainWindow):
         if self.source and not self.worker and len(self.source) > 1:
             self.run_on(*self.source.step(delta))
 
+    def prompt_wifi_camera_url(self) -> str | None:
+        last_url = self._settings.value("wifi_camera_url", "", type=str)
+        dlg = WifiCameraDialog(initial_url=last_url, parent=self)
+        if dlg.exec() == QDialog.Accepted and dlg.stream_url:
+            self._settings.setValue("wifi_camera_url", dlg.stream_url)
+            return dlg.stream_url
+        return None
+
     def toggle_live(self):
         if self.worker:
             self.stop_live()
             return
-        self.worker = LiveWorker(0, self.detector, self.conf_value(), self.model_lock)
+        stream_url = self.prompt_wifi_camera_url()
+        if not stream_url:
+            return
+        self._latest_live_frame = None
+        self.btn_capture.setEnabled(False)
+        self.live_source_label = stream_source_label(stream_url)
+        self.worker = LiveWorker(stream_url)
         self.worker.frame_ready.connect(self.on_live_frame)
-        self.worker.failed.connect(lambda m: (self.statusBar().showMessage(m), self.stop_live()))
+        self.worker.status_changed.connect(self.statusBar().showMessage)
+        self.worker.failed.connect(self.on_live_failed)
         self.worker.start()
         self.btn_live.setText("Stop live feed")
+
+    def capture_and_inspect(self):
+        if self._latest_live_frame is None:
+            self.statusBar().showMessage("No live camera frame available to capture yet.")
+            return
+        captured = self._latest_live_frame.copy()
+        self.run_on(captured, self.live_source_label, update_input=False)
+        if self.chk_auto.isChecked() and self.last:
+            _, _, result, _ = self.last
+            if result.detections:
+                self.save_current()
+
+    def on_live_failed(self, msg):
+        if not self.worker or self.sender() is not self.worker:
+            return
+        self.stop_live()
+        self.statusBar().showMessage(msg)
+        QMessageBox.warning(self, "Wi-Fi Camera Error", msg)
+
+    def clear_display(self):
+        self.last = None
+        self.current = None
+        self.btn_compare.setEnabled(False)
+        self.view_in.clear_image()
+        self.view_out.clear_image()
+        self.status.setText("No image")
+        self.status.setStyleSheet("font-size: 18px; font-weight: bold;")
+        self.info.setText("")
+        self.table.setRowCount(0)
 
     def stop_live(self):
         if self.worker:
             w = self.worker
             self.worker = None
-            w.stop()
+            for sig, slot in (
+                (w.frame_ready, self.on_live_frame),
+                (w.status_changed, self.statusBar().showMessage),
+                (w.failed, self.on_live_failed),
+            ):
+                try:
+                    sig.disconnect(slot)
+                except (RuntimeError, TypeError):
+                    pass
+            w.request_stop()
+            if w.isRunning():
+                self._retiring_workers.add(w)
+                w.finished.connect(lambda worker=w: self._retiring_workers.discard(worker))
+            self._latest_live_frame = None
+            self.btn_capture.setEnabled(False)
             self.btn_live.setText("Start live feed")
+            self.clear_display()
+            self.statusBar().showMessage("Live feed stopped")
 
     # ---- inference display ----
-    def run_on(self, frame, name):
+    def run_on(self, frame, name, update_input=True):
         if frame is None:
             self.statusBar().showMessage(f"Could not read {name}")
             return
@@ -502,18 +640,21 @@ class MainWindow(QMainWindow):
         self.btn_compare.setEnabled(True)
         with self.model_lock:
             result = self.detector.predict(frame, self.conf_value())
-        self.display(frame, result, name)
+        self.display(frame, result, name, update_input=update_input)
 
-    def on_live_frame(self, frame, result):
-        self.display(frame, result, "live")
-        if self.chk_auto.isChecked() and result.detections and time.time() - self.last_autosave > 2:
-            self.last_autosave = time.time()
-            self.save_current()
+    def on_live_frame(self, frame):
+        if not self.worker or self.sender() is not self.worker:
+            return
+        self._latest_live_frame = frame
+        self.view_in.set_image(frame)
+        if not self.btn_capture.isEnabled():
+            self.btn_capture.setEnabled(True)
 
-    def display(self, frame, result, name):
+    def display(self, frame, result, name, update_input=True):
         annotated = draw_detections(frame, result.detections)
         self.last = (frame, annotated, result, name)
-        self.view_in.set_image(frame)
+        if update_input:
+            self.view_in.set_image(frame)
         self.view_out.set_image(annotated)
         color = "#c62828" if result.status == "FAIL" else "#2e7d32"
         self.status.setText(f"{result.status}  ({len(result.detections)} defects)")
@@ -682,4 +823,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e):
         self.stop_live()
+        for w in list(self._retiring_workers):
+            w.wait(4000)
+        self._retiring_workers.clear()
         super().closeEvent(e)

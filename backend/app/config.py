@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     supabase_service_key: str
     supabase_bucket: str = "pcb-vision"
     jwt_secret: str
-    jwt_expire_hours: int = 24
+    jwt_expire_hours: int = 0
     admin_email: str = "world.usman.business@gmail.com"
     admin_password: str = ""
     cors_origins: str = "http://localhost:3000,https://pcb-fault-detection-system.vercel.app"
