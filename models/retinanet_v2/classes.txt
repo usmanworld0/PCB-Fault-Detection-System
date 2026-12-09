@@ -1,0 +1,10 @@
+open
+short
+mousebite
+spur
+copper
+missing_hole
+hole_breakout
+conductor_scratch
+conductor_foreign
+base_foreign
