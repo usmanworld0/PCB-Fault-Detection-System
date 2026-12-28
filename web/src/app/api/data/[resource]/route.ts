@@ -4,9 +4,8 @@ import { normalizeDefectClass } from "@/lib/constants/defects";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
+async function handleData(request: NextRequest, bearer: string | null) {
   const resource = request.nextUrl.pathname.split("/").pop();
-  const bearer = request.headers.get("x-session-token");
   if (!bearer) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   if (!process.env.SUPABASE_SERVICE_KEY) {
     return NextResponse.json({ error: "SUPABASE_SERVICE_KEY is not configured on the web server." }, { status: 503 });
@@ -85,5 +84,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unknown data resource." }, { status: 404 });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || "Could not load data from Supabase." }, { status: 502 });
+  }
+}
+
+export async function GET(request: NextRequest) {
+  return handleData(request, request.headers.get("x-session-token"));
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    return handleData(request, typeof body.session_token === "string" ? body.session_token : null);
+  } catch {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 }
