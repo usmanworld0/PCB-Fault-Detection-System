@@ -59,7 +59,10 @@ export function clearStoredAuth(): void {
 }
 
 export async function sameOriginApiFetch<T>(endpoint: string): Promise<T> {
-  const token = getStoredToken();
+  let token = getStoredToken();
+  if (!token || isJwtExpiringSoon(token)) {
+    token = await refreshAccessToken();
+  }
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
