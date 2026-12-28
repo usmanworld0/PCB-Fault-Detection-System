@@ -54,12 +54,12 @@ export default function DashboardPage() {
     try {
       setError(null);
       const [statsData, inspectionsData, notificationsData, usersData] = await Promise.all([
-        getStats().catch(() => null),
+        getStats(),
         getInspections({
           limit: 6,
           current_user_role: role || undefined,
-        }).catch(() => ({ items: [], total: 0 })),
-        getNotifications(false).catch(() => ({ items: [], total: 0, unread_count: 0 })),
+        }),
+        getNotifications(false),
         getUsers().catch(() => []),
       ]);
       setStats(statsData);

@@ -70,59 +70,11 @@ function _saveToLocalReports(report: Report) {
 }
 
 export async function getReports(userContext?: { email?: string; role?: string }): Promise<Report[]> {
-  const { email: userEmail, isAdmin } = await resolveReportUserInfo(userContext);
-  let serverReports: Report[] = [];
-
-  try {
-    const supabase = getSupabase();
-    let query = supabase.from("reports").select("*");
-
-    // Non-admins can only see reports they generated; admins see all reports
-    if (!isAdmin) {
-      if (userEmail) {
-        query = query.ilike("created_by_email", userEmail);
-      } else {
-        query = query.eq("id", "__never__");
-      }
-    }
-
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) throw error;
-    serverReports = (data || []) as Report[];
-  } catch (err: any) {
-    // Fallback to an authenticated same-origin route using server Supabase credentials.
-    try {
-      const query = new URLSearchParams();
-      if (!isAdmin && userEmail) query.set("user_email", userEmail);
-      serverReports = await sameOriginApiFetch<Report[]>(`/api/data/reports${query.size ? `?${query}` : ""}`);
-    } catch (apiError: any) {
-      if (_getLocalReports().length === 0) throw apiError;
-    }
-  }
-
-  // Merge with localStorage reports so generated reports always show
-  const localReports = _getLocalReports();
-  const filteredLocal = localReports.filter((r) => {
-    if (isAdmin) return true;
-    if (!userEmail) return false;
-    return (r.created_by_email || "").toLowerCase() === userEmail.toLowerCase();
-  });
-
-  const map = new Map<string, Report>();
-  for (const r of serverReports) {
-    map.set(r.id, r);
-  }
-  for (const r of filteredLocal) {
-    if (!map.has(r.id)) {
-      map.set(r.id, r);
-    }
-  }
-
-  const merged = Array.from(map.values()).sort(
-    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  );
-
-  return merged;
+  // The server derives the signed-in identity and role, then reads the report
+  // archive with the Supabase service client. Do not let an RLS-filtered browser
+  // response or stale localStorage cache masquerade as the database archive.
+  void userContext;
+  return sameOriginApiFetch<Report[]>("/api/data/reports");
 }
 
 export async function generateReport(payload: ReportGeneratePayload): Promise<Report> {

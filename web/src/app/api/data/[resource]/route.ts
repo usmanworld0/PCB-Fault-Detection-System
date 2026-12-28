@@ -35,6 +35,42 @@ async function handleData(request: NextRequest, bearer: string | null) {
     const params = request.nextUrl.searchParams;
 
     if (resource === "inspections") {
+      if (params.has("id")) {
+        let query = supabase.from("inspections").select("*, defects(*)").eq("id", params.get("id")!);
+        if (role === "inspector" && !isAdmin) query = query.ilike("operator_email", email);
+        const { data: row, error } = await query.maybeSingle();
+        if (error) throw error;
+        if (!row) return NextResponse.json({ error: "Inspection not found." }, { status: 404 });
+        const detail = {
+          id: row.id,
+          captured_at: row.captured_at,
+          created_at: row.captured_at,
+          model: row.model || "yolov8s",
+          status: row.status,
+          source: row.source || row.source_image_name || "capture.jpg",
+          image_url: row.image_url || row.image_path || "",
+          annotated_url: row.annotated_url || row.annotated_image_path || row.image_url || "",
+          operator_email: row.operator_email,
+          operator_role: row.operator_role,
+          pcb_id: row.pcb_id || undefined,
+          image_index: row.image_index ?? 1,
+          defects: (row.defects || []).map((defect: any) => {
+            const box = Array.isArray(defect.box_2d) ? defect.box_2d : [0, 0, 0, 0];
+            return {
+              id: defect.id,
+              class: defect.class || defect.cls || "defect",
+              confidence: defect.confidence ?? 0.9,
+              severity: defect.severity || "Moderate",
+              box_x1: defect.box_x1 ?? box[0] ?? 0,
+              box_y1: defect.box_y1 ?? box[1] ?? 0,
+              box_x2: defect.box_x2 ?? box[2] ?? 0,
+              box_y2: defect.box_y2 ?? box[3] ?? 0,
+            };
+          }),
+        };
+        return NextResponse.json(detail);
+      }
+
       let query = supabase.from("inspections").select("*, defects(*)", { count: "exact" });
       if (role === "inspector" && !isAdmin) query = query.ilike("operator_email", email);
       if (params.has("operator_email")) query = query.ilike("operator_email", params.get("operator_email")!);
