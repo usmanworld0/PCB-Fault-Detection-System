@@ -15,7 +15,16 @@ async function handleData(request: NextRequest, bearer: string | null) {
     const supabase = getSupabaseServer();
     const { data: authData, error: authError } = await supabase.auth.getUser(bearer);
     const authUser = authData?.user;
-    if (authError || !authUser?.email) {
+    if (authError) {
+      // A temporary Auth API/network failure is not an expired user session.
+      // Returning 401 here makes the browser discard a valid refreshable session.
+      const status = Number((authError as any).status);
+      if (status !== 401) {
+        return NextResponse.json({ error: "Supabase authentication is temporarily unavailable." }, { status: 503 });
+      }
+      return NextResponse.json({ error: "Session expired. Sign in again." }, { status: 401 });
+    }
+    if (!authUser?.email) {
       return NextResponse.json({ error: "Session expired. Sign in again." }, { status: 401 });
     }
     const email = authUser.email.toLowerCase();

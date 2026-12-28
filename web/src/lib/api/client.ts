@@ -59,10 +59,9 @@ export function clearStoredAuth(): void {
 }
 
 export async function sameOriginApiFetch<T>(endpoint: string, _retried = false): Promise<T> {
-  let token = getStoredToken();
-  if (!token || isJwtExpiringSoon(token)) {
-    token = await refreshAccessToken();
-  }
+  // Supabase owns the refresh token and rotates access tokens in its own storage.
+  // Never let the duplicate pcb_access_token cache override that authoritative session.
+  const token = await refreshAccessToken();
   if (!token) {
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
       clearStoredAuth();
@@ -130,20 +129,20 @@ export async function refreshAccessToken(forceRefresh = false): Promise<string |
   refreshPromise = (async () => {
     try {
       const supabase = getSupabase();
-      if (!forceRefresh) {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const current = sessionData?.session;
-
-        if (
-          current?.access_token &&
-          (!current.expires_at || current.expires_at * 1000 > Date.now() + 60_000)
-        ) {
-          setStoredToken(current.access_token);
-          return current.access_token;
-        }
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) return null;
+      const current = sessionData?.session;
+      if (
+        !forceRefresh &&
+        current?.access_token &&
+        (!current.expires_at || current.expires_at * 1000 > Date.now() + 60_000)
+      ) {
+        setStoredToken(current.access_token);
+        return current.access_token;
       }
 
-      const { data: refreshed } = await supabase.auth.refreshSession();
+      const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError) return null;
       const nextToken = refreshed?.session?.access_token || null;
       if (nextToken) {
         setStoredToken(nextToken);
@@ -193,7 +192,7 @@ export async function apiFetch<T>(
 
     if (res.status === 401) {
       if (!_retried && !endpoint.startsWith("/auth/login")) {
-        const refreshed = await refreshAccessToken();
+        const refreshed = await refreshAccessToken(true);
         if (refreshed && refreshed !== token) {
           const retryHeaders = new Headers(options.headers || {});
           if (!retryHeaders.has("Content-Type") && !(options.body instanceof FormData)) {
