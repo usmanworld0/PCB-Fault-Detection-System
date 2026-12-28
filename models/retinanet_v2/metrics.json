@@ -1,0 +1,30 @@
+{
+  "map50": 0.8131,
+  "map50_95": 0.412,
+  "precision": 0.6062,
+  "recall": 0.8618,
+  "f1": 0.7117,
+  "operating_conf": 0.25,
+  "tp": 2601,
+  "fp": 1892,
+  "fn": 428,
+  "auc_image": 0.9996,
+  "per_class_map50_95": {
+    "open": 0.4251,
+    "short": 0.2313,
+    "mousebite": 0.3729,
+    "spur": 0.3327,
+    "copper": 0.4723,
+    "missing_hole": 0.581,
+    "hole_breakout": 0.7632,
+    "conductor_scratch": 0.3134,
+    "conductor_foreign": 0.2705,
+    "base_foreign": 0.3581
+  },
+  "model": "retinanet_v2",
+  "arch": "retinanet",
+  "epochs": 15,
+  "imgsz": 640,
+  "gpu_inference_ms": 84.6,
+  "test_split": "unified test tiles (2211)"
+}

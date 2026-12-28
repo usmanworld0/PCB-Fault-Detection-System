@@ -37,7 +37,7 @@ def main():
         "precision": p, "recall": r, "f1": 2 * p * r / (p + r + 1e-9),
         "gpu_inference_ms": float(res.speed["inference"]),
         "per_class_map50_95": dict(zip(names, [float(x) for x in res.box.maps])),
-        "epochs": a.epochs, "imgsz": a.imgsz, "test_split": "DeepPCB official test",
+        "epochs": a.epochs, "imgsz": a.imgsz, "test_split": Path(a.data).parent.name + " test split",
     }
 
     onnx_path = Path(best_model.export(format="onnx", imgsz=a.imgsz, opset=12, simplify=True))

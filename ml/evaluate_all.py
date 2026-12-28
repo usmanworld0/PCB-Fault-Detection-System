@@ -5,8 +5,8 @@ Run from the pcb_station folder:
   python ml/evaluate_all.py --data C:\\path\\to\\pku_yolo --split test
   python ml/evaluate_all.py --data C:\\path\\to\\pku_yolo --only yolov8s fasterrcnn --max_images 300
 
-Models whose class list differs from the dataset (for example the DeepPCB models, which have
-'pinhole' instead of 'missing_hole') are skipped, because their scores would not be comparable.
+Models that do not contain every class of the dataset (for example the DeepPCB models, which have
+'pinhole' instead of 'missing_hole') are skipped. A model with extra classes is fine: its extra predictions are ignored.
 """
 import argparse
 import csv
@@ -46,17 +46,20 @@ def load_split(data, split, max_images, seed=0):
     return imgs, gts
 
 
-def run_model(det, imgs, gts, n_classes, conf_op=0.25, warmup=3):
+def run_model(det, imgs, gts, names, conf_op=0.25, warmup=3):
+    n_classes = len(names)
+    idx = {n: i for i, n in enumerate(names)}
     preds, times = [], []
     for k, p in enumerate(imgs):
         img = cv2.imread(str(p))
         res = det.predict(img, conf=0.001, iou=0.6)
         if k >= warmup:
             times.append(res.ms)
-        if res.detections:
-            b = np.array([d.box for d in res.detections], np.float32)
-            s = np.array([d.conf for d in res.detections], np.float32)
-            c = np.array([det.classes.index(d.cls) for d in res.detections], np.int64)
+        dets = [d for d in res.detections if d.cls in idx]      # classes the dataset does not have are ignored
+        if dets:
+            b = np.array([d.box for d in dets], np.float32)
+            s = np.array([d.conf for d in dets], np.float32)
+            c = np.array([idx[d.cls] for d in dets], np.int64)
         else:
             b, s, c = np.zeros((0, 4), np.float32), np.zeros(0, np.float32), np.zeros(0, np.int64)
         preds.append((b, s, c))
@@ -97,12 +100,12 @@ def main():
         except Exception as e:
             print(f"SKIP {d.name}: could not load ({e})")
             continue
-        if list(det.classes) != names:
-            print(f"SKIP {d.name}: classes {det.classes} differ from the dataset {names}")
+        if not set(names) <= set(det.classes):
+            print(f"SKIP {d.name}: classes {det.classes} do not cover the dataset classes {names}")
             continue
         print(f"scoring {d.name} ...", flush=True)
         t0 = time.time()
-        m = run_model(det, imgs, gts, len(names), a.conf)
+        m = run_model(det, imgs, gts, names, a.conf)
         m["per_class_map50"] = {names[c]: round(v, 4) for c, v in m["per_class_map50"].items()}
         m["per_class_map50_95"] = {names[c]: round(v, 4) for c, v in m["per_class_map50_95"].items()}
         m.update({"model": d.name, "eval_split": a.split, "eval_images": len(imgs), "eval_boxes": n_gt,

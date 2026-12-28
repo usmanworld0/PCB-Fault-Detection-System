@@ -10,13 +10,15 @@ Images that contain a class which is not in the unified list are SKIPPED (a defe
 would teach the model to ignore it). The script prints how many were skipped and why.
 """
 import argparse
+import hashlib
 import json
 import re
 import shutil
 from collections import Counter
 from pathlib import Path
 
-NAMES = ["open", "short", "mousebite", "spur", "copper", "missing_hole"]
+NAMES = ["open", "short", "mousebite", "spur", "copper", "missing_hole",
+         "hole_breakout", "conductor_scratch", "conductor_foreign", "base_foreign"]
 ALIASES = {
     "open_circuit": "open", "open": "open", "opencircuit": "open",
     "short": "short", "short_circuit": "short",
@@ -24,6 +26,12 @@ ALIASES = {
     "spur": "spur",
     "spurious_copper": "copper", "copper": "copper",
     "missing_hole": "missing_hole", "missing_holes": "missing_hole",
+    # DsPCBSD+
+    "sh": "short", "sp": "spur", "sc": "copper", "op": "open", "mb": "mousebite",
+    "hb": "hole_breakout", "hole_breakout": "hole_breakout",
+    "cs": "conductor_scratch", "conductor_scratch": "conductor_scratch",
+    "cfo": "conductor_foreign", "conductor_foreign_object": "conductor_foreign",
+    "bmfo": "base_foreign", "base_material_foreign_object": "base_foreign",
 }
 SPLIT_DIRS = {"train": "train", "val": "val", "valid": "val", "validation": "val", "test": "test"}
 
@@ -38,6 +46,10 @@ def read_names(folder):
         m = re.search(r"^names:\s*\[(.*?)\]", text, re.S | re.M)          # names: ['a', 'b']
         if m:
             return [s.strip().strip("'\"") for s in m.group(1).split(",") if s.strip()]
+        m = re.search(r"^names:\s*\{(.*?)\}", text, re.S | re.M)           # names: {0: a, 1: b}
+        if m:
+            pairs = re.findall(r"(\d+)\s*:\s*['\"]?([^,'\"}]+)", m.group(1))
+            return [n.strip() for _, n in sorted(pairs, key=lambda p: int(p[0]))]
         d = {}
         for line in text.splitlines():                                     # names:\n  0: a
             mm = re.match(r"^\s+(\d+):\s*(.+?)\s*$", line)
@@ -53,6 +65,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--src", action="append", required=True)
     ap.add_argument("--names", nargs="*", default=NAMES, help="unified class list, in order")
+    ap.add_argument("--val_to_test", action="store_true",
+                    help="for sources that have no test folder: cut half of their val images into test (by filename hash)")
     a = ap.parse_args()
 
     names = list(a.names)
@@ -73,13 +87,17 @@ def main():
         for i, n in enumerate(src_names):
             target = renames.get(norm(n)) or ALIASES.get(norm(n)) or norm(n)
             mapping[i] = names.index(target) if target in names else None
+        has_test = any(SPLIT_DIRS.get(d.name.lower()) == "test" for d in (folder / "images").iterdir())
         print(f"{folder.name}: " + ", ".join(
             f"{n}->{names[mapping[i]] if mapping[i] is not None else 'NOT USED'}" for i, n in enumerate(src_names)))
         for sd in (folder / "images").iterdir():
-            split = SPLIT_DIRS.get(sd.name.lower())
-            if split is None or not sd.is_dir():
+            base_split = SPLIT_DIRS.get(sd.name.lower())
+            if base_split is None or not sd.is_dir():
                 continue
             for img in sorted(p for p in sd.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png")):
+                split = base_split
+                if a.val_to_test and not has_test and base_split == "val":
+                    split = "test" if int(hashlib.md5(img.stem.encode()).hexdigest(), 16) % 2 else "val"
                 lf = folder / "labels" / sd.name / (img.stem + ".txt")
                 new, ok = [], True
                 for line in (lf.read_text().splitlines() if lf.exists() else []):
