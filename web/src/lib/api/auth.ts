@@ -357,9 +357,12 @@ export async function updateUserAvatar(avatarUrl: string): Promise<string> {
       }
 
       // Update Supabase Auth user_metadata
-      await supabase.auth.updateUser({
-        data: { avatar_url: avatarUrl },
-      });
+      // Only store short URLs in auth user_metadata to avoid bloating the JWT past header limits
+      if (!avatarUrl.startsWith("data:") && avatarUrl.length < 1024) {
+        await supabase.auth.updateUser({
+          data: { avatar_url: avatarUrl },
+        });
+      }
 
       // Attempt updating public.users table as well
       try {

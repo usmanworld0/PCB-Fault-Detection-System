@@ -1,4 +1,3 @@
-import { normalizeDefectClass } from "@/lib/constants/defects";
 import { getSupabase } from "@/lib/supabase";
 import { apiFetch, sameOriginApiFetch } from "./client";
 import { getMe } from "./auth";
@@ -44,96 +43,21 @@ async function resolveCurrentUserInfo(params?: InspectionListParams): Promise<{ 
 }
 
 export async function getInspections(params: InspectionListParams = {}): Promise<InspectionListApiResponse> {
-  const { email: userEmail, isAdmin, isInspector } = await resolveCurrentUserInfo(params);
+  const searchParams = new URLSearchParams();
+  if (params.status) searchParams.set("status", params.status);
+  if (params.model) searchParams.set("model", params.model);
+  if (params.search) searchParams.set("search", params.search);
+  if (params.date_from) searchParams.set("date_from", params.date_from);
+  if (params.date_to) searchParams.set("date_to", params.date_to);
+  if (params.pcb_id) searchParams.set("pcb_id", params.pcb_id);
+  if (params.defect_class) searchParams.set("defect_class", params.defect_class);
+  if (params.operator_email) searchParams.set("operator_email", params.operator_email);
+  searchParams.set("limit", String(params.limit ?? 50));
+  searchParams.set("offset", String(params.offset ?? 0));
 
-  try {
-    const supabase = getSupabase();
-    let query = supabase.from("inspections").select("*, defects(*)", { count: "exact" });
-
-    // Role-based scoping: only isolated 'inspector' role is restricted to own records.
-    // Admins, engineers, and viewers have plant-wide visibility to review and monitor inspections.
-    if (isInspector && !isAdmin && userEmail) {
-      query = query.ilike("operator_email", userEmail);
-    } else if (params.operator_email) {
-      // Explicit operator filter chosen by the user
-      query = query.ilike("operator_email", params.operator_email);
-    }
-
-    if (params.status) {
-      query = query.eq("status", params.status);
-    }
-    if (params.model) {
-      query = query.eq("model", params.model);
-    }
-    if (params.date_from) {
-      query = query.gte("captured_at", params.date_from);
-    }
-    if (params.date_to) {
-      query = query.lte("captured_at", params.date_to);
-    }
-    if (params.pcb_id) {
-      query = query.eq("pcb_id", params.pcb_id);
-    }
-    if (params.search) {
-      query = query.or(`source.ilike.%${params.search}%,model.ilike.%${params.search}%,pcb_id.ilike.%${params.search}%`);
-    }
-
-    const limit = params.limit ?? 20;
-    const offset = params.offset ?? 0;
-    query = query.order("captured_at", { ascending: false }).range(offset, offset + limit - 1);
-
-    const { data, count, error } = await query;
-    if (error) throw error;
-
-    const items: InspectionListItem[] = (data || []).map((row: any) => ({
-      id: row.id,
-      captured_at: row.captured_at,
-      model: row.model || "yolov8s",
-      status: row.status,
-      defect_count: Array.isArray(row.defects) ? row.defects.length : (row.defect_count ?? 0),
-      image_url: row.image_url || row.image_path || "",
-      annotated_url: row.annotated_url || row.annotated_image_path || row.image_url || "",
-      source: row.source || row.source_image_name || "capture.jpg",
-      operator_email: row.operator_email,
-      operator_role: row.operator_role,
-      pcb_id: row.pcb_id || undefined,
-      image_index: row.image_index ?? 1,
-    }));
-
-    let filteredItems = items;
-    if (params.defect_class) {
-      filteredItems = items.filter((_, idx) => {
-        const defects = data?.[idx]?.defects || [];
-        return defects.some((d: any) => normalizeDefectClass(d.class || d.cls || "") === normalizeDefectClass(params.defect_class!));
-      });
-    }
-
-    return {
-      items: filteredItems,
-      total: count ?? filteredItems.length,
-    };
-  } catch (supabaseError) {
-    try {
-      const searchParams = new URLSearchParams();
-      if (params.status) searchParams.set("status", params.status);
-      if (params.model) searchParams.set("model", params.model);
-      if (params.search) searchParams.set("search", params.search);
-      if (params.date_from) searchParams.set("date_from", params.date_from);
-      if (params.date_to) searchParams.set("date_to", params.date_to);
-      if (params.pcb_id) searchParams.set("pcb_id", params.pcb_id);
-      if (params.defect_class) searchParams.set("defect_class", params.defect_class);
-      if (params.operator_email) searchParams.set("operator_email", params.operator_email);
-      if (isInspector && !isAdmin && userEmail) searchParams.set("operator_email", userEmail);
-      if (params.limit !== undefined) searchParams.set("limit", params.limit.toString());
-      if (params.offset !== undefined) searchParams.set("offset", params.offset.toString());
-      const q = searchParams.toString();
-      return await sameOriginApiFetch<InspectionListApiResponse>(`/api/data/inspections${q ? `?${q}` : ""}`);
-    } catch (apiError) {
-      const message = apiError instanceof Error ? apiError.message : "Inspection API request failed.";
-      const supabaseMessage = supabaseError instanceof Error ? supabaseError.message : "Supabase query failed.";
-      throw new Error(`${message} (Supabase: ${supabaseMessage})`);
-    }
-  }
+  // Read through the authenticated server route so RLS returning an empty client-side
+  // result cannot make the inspection history look like the database is empty.
+  return sameOriginApiFetch<InspectionListApiResponse>(`/api/data/inspections?${searchParams.toString()}`);
 }
 
 export async function getInspectionDetail(id: string): Promise<InspectionDetail> {

@@ -1,5 +1,5 @@
 import { getSupabase } from "@/lib/supabase";
-import { apiFetch } from "./client";
+import { apiFetch, sameOriginApiFetch } from "./client";
 import { DEFECT_LABELS, normalizeDefectClass } from "@/lib/constants/defects";
 import { Stats, TrendItem } from "@/types/models";
 
@@ -102,7 +102,11 @@ export async function getStats(): Promise<Stats> {
     };
   } catch (err) {
     try {
-      return await apiFetch<Stats>("/stats");
+      try {
+        return await sameOriginApiFetch<Stats>("/api/data/stats");
+      } catch {
+        return await apiFetch<Stats>("/stats");
+      }
     } catch {
       // If backend service is not running, return zeroed stats structure rather than crashing dashboard
       return {

@@ -79,7 +79,7 @@ export async function sameOriginApiFetch<T>(endpoint: string, _retried = false):
   if (response.status === 401) {
     if (!_retried) {
       const refreshed = await refreshAccessToken(true);
-      if (refreshed && refreshed !== token) {
+      if (refreshed) {
         return sameOriginApiFetch<T>(endpoint, true);
       }
     }
