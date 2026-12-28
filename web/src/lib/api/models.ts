@@ -1,30 +1,19 @@
 import { getSupabase } from "@/lib/supabase";
 import { apiFetch } from "./client";
 import { ModelMetric } from "@/types/models";
+import catalog from "@/lib/constants/model-catalog.json";
 
 export async function getModels(): Promise<ModelMetric[]> {
+  let registered: ModelMetric[] = [];
   try {
-    const supabase = getSupabase();
-    const { data, error } = await supabase
-      .from("models")
-      .select("*")
-      .order("map50", { ascending: false });
+    const { data, error } = await getSupabase().from("models").select("*").order("map50", { ascending: false });
     if (error) throw error;
-    return (data || []).map((m: any) => ({
-      id: m.id || m.name,
-      name: m.name,
-      arch: m.arch,
-      dataset: m.dataset,
-      map50: m.map50,
-      map50_95: m.map50_95,
-      precision: m.precision,
-      recall: m.recall,
-      f1: m.f1,
-      cpu_ms: m.cpu_ms,
-      metrics_json: m.metrics_json || {},
-      uploaded_at: m.created_at || m.uploaded_at || new Date().toISOString(),
-    }));
+    registered = data || [];
   } catch {
-    return apiFetch<ModelMetric[]>("/models");
+    try { registered = await apiFetch<ModelMetric[]>("/models"); } catch { /* Use the exported checkpoint metrics when offline. */ }
   }
+  return catalog.map((entry) => {
+    const stored = registered.find((model) => model.name === entry.name);
+    return { ...entry, cpu_ms: entry.cpu_ms ?? undefined, id: stored?.id || entry.id, uploaded_at: stored?.uploaded_at || "" };
+  }).sort((a, b) => (b.map50 ?? 0) - (a.map50 ?? 0));
 }

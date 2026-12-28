@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
+import '../models/defect_catalog.dart';
 import '../services/auth_provider.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
@@ -218,10 +219,7 @@ class DashboardScreen extends StatelessWidget {
                 'RECENT INSPECTIONS & OPERATORS',
                 style: AppTypography.label,
               ),
-              Text(
-                '${recent.length} recent',
-                style: AppTypography.bodySmall,
-              ),
+              Text('${recent.length} recent', style: AppTypography.bodySmall),
             ],
           ),
           const SizedBox(height: 12),
@@ -232,14 +230,17 @@ class DashboardScreen extends StatelessWidget {
             separatorBuilder: (_, __) => const Divider(height: 16),
             itemBuilder: (context, index) {
               final item = recent[index];
-              final isCurrentUser = currentUser != null &&
+              final isCurrentUser =
+                  currentUser != null &&
                   item.operatorEmail != null &&
-                  currentUser.email.toLowerCase() == item.operatorEmail!.toLowerCase();
+                  currentUser.email.toLowerCase() ==
+                      item.operatorEmail!.toLowerCase();
               final avatar = isCurrentUser ? currentUser.avatarUrl : null;
-              final opInitial = (item.operatorEmail?.isNotEmpty == true
-                      ? item.operatorEmail![0]
-                      : 'O')
-                  .toUpperCase();
+              final opInitial =
+                  (item.operatorEmail?.isNotEmpty == true
+                          ? item.operatorEmail![0]
+                          : 'O')
+                      .toUpperCase();
 
               return Row(
                 children: [
@@ -272,7 +273,10 @@ class DashboardScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: item.status == InspectionStatus.pass
                           ? AppColors.qaPassBg
@@ -357,10 +361,7 @@ class DashboardScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'PASS / FAIL RATIO',
-            style: AppTypography.label,
-          ),
+          Text('PASS / FAIL RATIO', style: AppTypography.label),
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
@@ -416,7 +417,7 @@ class DashboardScreen extends StatelessWidget {
             touchTooltipData: BarTouchTooltipData(
               getTooltipColor: (_) => AppColors.textPrimary,
               getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                final name = entries[groupIndex].key;
+                final name = defectLabel(entries[groupIndex].key);
                 return BarTooltipItem(
                   '$name\n${rod.toY.toInt()} defects',
                   AppTypography.bodySmallReadable.copyWith(
@@ -430,10 +431,8 @@ class DashboardScreen extends StatelessWidget {
           gridData: FlGridData(
             show: true,
             drawVerticalLine: false,
-            getDrawingHorizontalLine: (_) => const FlLine(
-              color: AppColors.borderSubtle,
-              strokeWidth: 0.7,
-            ),
+            getDrawingHorizontalLine: (_) =>
+                const FlLine(color: AppColors.borderSubtle, strokeWidth: 0.7),
           ),
           borderData: FlBorderData(show: false),
           titlesData: FlTitlesData(
@@ -455,8 +454,9 @@ class DashboardScreen extends StatelessWidget {
                     return const SizedBox.shrink();
                   }
                   final raw = entries[index].key;
-                  final shortened =
-                      raw.length > 7 ? '${raw.substring(0, 6)}…' : raw;
+                  final shortened = raw.length > 7
+                      ? '${raw.substring(0, 6)}…'
+                      : raw;
                   return Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
@@ -500,10 +500,7 @@ class DashboardScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'DEFECTS BY SEVERITY',
-            style: AppTypography.label,
-          ),
+          Text('DEFECTS BY SEVERITY', style: AppTypography.label),
           const SizedBox(height: 12),
           Row(
             children: levels
@@ -632,9 +629,7 @@ class DashboardScreen extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 5),
                         child: Text(
                           '${date.month}/${date.day}',
-                          style: AppTypography.mono.copyWith(
-                            fontSize: 9,
-                          ),
+                          style: AppTypography.mono.copyWith(fontSize: 9),
                         ),
                       );
                     },

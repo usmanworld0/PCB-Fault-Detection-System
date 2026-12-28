@@ -31,4 +31,4 @@ def ingest_model(payload: ModelIngest, db: Session = Depends(get_db), _: User = 
 
 @router.get("", response_model=list[ModelResponse])
 def list_models(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    return db.scalars(select(Model).order_by(nulls_last(Model.map50.desc()), Model.name)).all()
+    return db.scalars(select(Model).where(Model.name.endswith("_v2")).order_by(nulls_last(Model.map50.desc()), Model.name)).all()

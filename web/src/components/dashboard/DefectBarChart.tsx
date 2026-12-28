@@ -11,29 +11,24 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-import { DEFECT_LABELS } from "@/lib/constants/defects";
+import { DEFECT_LABELS, DEFECT_COLORS, normalizeDefectClass } from "@/lib/constants/defects";
 
 interface DefectBarChartProps {
   defectsByClass: Record<string, number>;
 }
 
-// Crisp industrial palette for defect classifications
-const INDUSTRIAL_CLASS_COLORS: Record<string, string> = {
-  open: "#dc2626",      // Critical Red
-  short: "#ea580c",     // Deep Orange
-  mousebite: "#d97706", // Amber
-  spur: "#7c3aed",      // Violet
-  copper: "#059669",    // Emerald
-  pinhole: "#0284c7",   // Steel Blue
-};
-
 export function DefectBarChart({ defectsByClass }: DefectBarChartProps) {
-  const classes = ["open", "short", "mousebite", "spur", "copper", "pinhole"];
+  const classes = Object.keys(DEFECT_LABELS);
+  const counts: Record<string, number> = {};
+  for (const [name, count] of Object.entries(defectsByClass)) {
+    const key = normalizeDefectClass(name);
+    counts[key] = (counts[key] || 0) + count;
+  }
   const data = classes.map((cls) => ({
     key: cls,
     name: DEFECT_LABELS[cls] || cls,
-    count: defectsByClass[cls] || 0,
-    color: INDUSTRIAL_CLASS_COLORS[cls] || "#64748b",
+    count: counts[cls] || 0,
+    color: DEFECT_COLORS[cls] || "#64748b",
   }));
 
   const total = data.reduce((acc, curr) => acc + curr.count, 0);
@@ -48,7 +43,7 @@ export function DefectBarChart({ defectsByClass }: DefectBarChartProps) {
               PARETO QA
             </span>
           </div>
-          <p className="text-xs text-surface-500 mt-0.5">Classification breakdown across 6 anomaly types</p>
+          <p className="text-xs text-surface-500 mt-0.5">Classification breakdown across {classes.length} anomaly types</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono font-medium text-surface-600">

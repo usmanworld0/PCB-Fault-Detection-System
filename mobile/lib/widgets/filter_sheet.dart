@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../models/models.dart';
+import '../models/defect_catalog.dart';
 
 class FilterSheet extends StatefulWidget {
   const FilterSheet({super.key});
@@ -33,15 +35,7 @@ class _FilterSheetState extends State<FilterSheet> {
     'BATCH-2026-B2',
     'BATCH-2026-C3',
   ];
-  final List<String> _defectTypes = [
-    'All',
-    'open',
-    'short',
-    'mousebite',
-    'spur',
-    'copper',
-    'pinhole',
-  ];
+  final List<String> _defectTypes = ['All', ...defectLabels.keys];
   final List<String> _stations = [
     'All',
     'STATION-01',
@@ -203,7 +197,7 @@ class _FilterSheetState extends State<FilterSheet> {
                 children: _defectTypes.map((dt) {
                   final isSel = _defectType == dt;
                   return ChoiceChip(
-                    label: Text(dt.toUpperCase()),
+                    label: Text(dt == 'All' ? 'All' : defectLabel(dt)),
                     selected: isSel,
                     onSelected: (val) => setState(() => _defectType = dt),
                     selectedColor: AppColors.industrial100,

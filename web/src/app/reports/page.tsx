@@ -1,5 +1,7 @@
 "use client";
 
+import modelCatalog from "@/lib/constants/model-catalog.json";
+
 import React, { useEffect, useState } from "react";
 import {
   FileText,
@@ -234,10 +236,9 @@ export default function ReportsPage() {
                     className="w-full px-3 py-2 bg-white border border-gray-200/80 rounded-[10px] text-xs font-medium text-[#2D3748] focus:outline-none focus:ring-1 focus:ring-[#4FD1C5] focus:border-[#4FD1C5]"
                   >
                     <option value="">All Models</option>
-                    <option value="yolov8s">YOLOv8s</option>
-                    <option value="yolov8n">YOLOv8n</option>
-                    <option value="fasterrcnn">Faster R-CNN</option>
-                    <option value="retinanet">RetinaNet</option>
+                    {modelCatalog.map((entry) => (
+                      <option key={entry.name} value={entry.name}>{entry.name}</option>
+                    ))}
                   </select>
                 </div>
 

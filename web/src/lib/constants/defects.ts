@@ -4,7 +4,11 @@ export const DEFECT_LABELS: Record<string, string> = {
   mousebite: "Mouse Bite",
   spur: "Spur",
   copper: "Copper",
-  pinhole: "Missing Hole",
+  missing_hole: "Missing Hole",
+  hole_breakout: "Hole Breakout",
+  conductor_scratch: "Conductor Scratch",
+  conductor_foreign: "Conductor Foreign Object",
+  base_foreign: "Base Material Foreign Object",
 };
 
 export const DEFECT_COLORS: Record<string, string> = {
@@ -13,7 +17,11 @@ export const DEFECT_COLORS: Record<string, string> = {
   mousebite: "#F59E0B", // Amber
   spur: "#8B5CF6",      // Purple
   copper: "#10B981",    // Emerald
-  pinhole: "#06B6D4",   // Cyan
+  missing_hole: "#06B6D4",
+  hole_breakout: "#EC4899",
+  conductor_scratch: "#6366F1",
+  conductor_foreign: "#A855F7",
+  base_foreign: "#64748B",
 };
 
 export const SEVERITY_RULES = {
@@ -21,8 +29,19 @@ export const SEVERITY_RULES = {
   highConfThreshold: 0.60,
 };
 
+export function normalizeDefectClass(defectClass: string): string {
+  const normalized = defectClass.toLowerCase().trim().replace(/[\s-]+/g, "_");
+  const aliases: Record<string, string> = {
+    pinhole: "missing_hole", missing_holes: "missing_hole",
+    open_circuit: "open", short_circuit: "short", mouse_bite: "mousebite",
+    spurious_copper: "copper", conductor_foreign_object: "conductor_foreign",
+    base_material_foreign_object: "base_foreign",
+  };
+  return aliases[normalized] || normalized;
+}
+
 export function getDefectLabel(defectClass: string): string {
-  const normalized = defectClass.toLowerCase().trim();
+  const normalized = normalizeDefectClass(defectClass);
   return DEFECT_LABELS[normalized] || defectClass;
 }
 

@@ -28,7 +28,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { getInspectionDetail, getSubInspections, deleteInspection, deletePcbInspections } from "@/lib/api/inspections";
 import { InspectionDetail, InspectionListItem } from "@/types/models";
 import { formatDate, formatTimeAgo } from "@/lib/utils";
-import { DEFECT_LABELS } from "@/lib/constants/defects";
+import { getDefectLabel } from "@/lib/constants/defects";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { triggerDefectEmailAlert } from "@/lib/services/emailService";
 
@@ -404,7 +404,7 @@ export default function InspectionDetailPage() {
                         <tr key={defect.id} className="hover:bg-gray-50/60 transition-colors">
                           <td className="py-3 px-4 font-bold text-[#A0AEC0]">{idx + 1}</td>
                           <td className="py-3 px-4 font-bold text-[#2D3748]">
-                            {DEFECT_LABELS[defect.class.toLowerCase()] || defect.class}
+                            {getDefectLabel(defect.class)}
                           </td>
                           <td className="py-3 px-4">
                             <span className="text-xs font-bold text-[#319795]">

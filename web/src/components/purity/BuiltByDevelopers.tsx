@@ -16,7 +16,7 @@ interface EngineOverviewCardProps {
 export function EngineOverviewCard({
   title = "Deep Learning Core",
   name = "PCB Vision AI Engine",
-  description = "Real-time automated optical inspection (AOI) localized with YOLOv8 and Faster R-CNN neural architectures. Classifies surface flaws, open circuits, and component misalignments.",
+  description = "Real-time automated optical inspection (AOI) localized with YOLOv8n/s/m, Faster R-CNN and RetinaNet neural architectures. Localizes 10 PCB defect classes including hole breakout, scratches and foreign material.",
   linkText = "Explore Model Registry",
   linkHref = "/models",
   className,

@@ -40,34 +40,25 @@ async def lifespan(_: FastAPI):
             )
             db.commit()
 
-        # Seed models from filesystem if no models exist in database
-        if db.scalar(select(Model.id).limit(1)) is None:
-            models_dir = Path(__file__).resolve().parent.parent.parent / "models"
-            if models_dir.exists():
-                for model_dir in models_dir.iterdir():
-                    metrics_path = model_dir / "metrics.json"
-                    if model_dir.is_dir() and metrics_path.is_file():
-                        try:
-                            data = json.loads(metrics_path.read_text(encoding="utf-8"))
-                            name = data.get("model", model_dir.name)
-                            arch = "yolov8" if "yolo" in name.lower() else name
-                            db.add(
-                                Model(
-                                    name=name,
-                                    arch=arch,
-                                    dataset=data.get("test_split", "DeepPCB"),
-                                    map50=data.get("map50"),
-                                    map50_95=data.get("map50_95"),
-                                    precision=data.get("precision"),
-                                    recall=data.get("recall"),
-                                    f1=data.get("f1"),
-                                    cpu_ms=data.get("gpu_inference_ms") or data.get("cpu_ms_median"),
-                                    metrics_json=data,
-                                )
-                            )
-                        except Exception:
-                            pass
-                db.commit()
+        # Refresh current checkpoint metrics even when older models are registered.
+        models_dir = Path(__file__).resolve().parent.parent.parent / "models"
+        for model_dir in sorted(models_dir.glob("*_v2")):
+            metrics_path = model_dir / "metrics.json"
+            if not metrics_path.is_file():
+                continue
+            data = json.loads(metrics_path.read_text(encoding="utf-8"))
+            name = model_dir.name
+            model = db.scalar(select(Model).where(Model.name == name))
+            if model is None:
+                model = Model(name=name)
+                db.add(model)
+            model.arch = data.get("arch", "yolov8" if name.startswith("yolo") else name.removesuffix("_v2"))
+            model.dataset = data.get("test_split", "unified")
+            for field in ("map50", "map50_95", "precision", "recall", "f1"):
+                setattr(model, field, data.get(field))
+            model.cpu_ms = data.get("cpu_ms_median", data.get("cpu_ms"))
+            model.metrics_json = data
+        db.commit()
 
     yield
 

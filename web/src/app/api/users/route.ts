@@ -130,8 +130,9 @@ export async function POST(request: NextRequest) {
     const redirectUrl = `${appBaseUrl}/reset-password`;
 
     let verificationLink: string | null = null;
+    let emailError: string | null = null;
     try {
-      const { data: linkData } = await supabase.auth.admin.generateLink({
+      const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
         type: "signup",
         email: normEmail,
         password,
@@ -142,14 +143,17 @@ export async function POST(request: NextRequest) {
       });
       if (linkData?.properties?.action_link) {
         verificationLink = linkData.properties.action_link;
+      } else if (linkError) {
+        emailError = linkError.message;
       }
     } catch (linkErr) {
       console.warn("Could not generate verification link via signup:", linkErr);
+      emailError = linkErr instanceof Error ? linkErr.message : "Could not generate verification link.";
     }
 
     if (!verificationLink) {
       try {
-        const { data: magicLinkData } = await supabase.auth.admin.generateLink({
+        const { data: magicLinkData, error: magicLinkError } = await supabase.auth.admin.generateLink({
           type: "magiclink",
           email: normEmail,
           options: {
@@ -159,9 +163,12 @@ export async function POST(request: NextRequest) {
         });
         if (magicLinkData?.properties?.action_link) {
           verificationLink = magicLinkData.properties.action_link;
+        } else if (magicLinkError) {
+          emailError = magicLinkError.message;
         }
       } catch (mErr) {
         console.warn("Could not generate magiclink:", mErr);
+        emailError = mErr instanceof Error ? mErr.message : "Could not generate verification link.";
       }
     }
 
@@ -174,7 +181,7 @@ export async function POST(request: NextRequest) {
         "http://localhost:8000";
 
       try {
-        await fetch(`${backendApiUrl.replace(/\/+$/, "")}/notifications/email`, {
+        const emailResponse = await fetch(`${backendApiUrl.replace(/\/+$/, "")}/notifications/email`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -184,9 +191,16 @@ export async function POST(request: NextRequest) {
             role,
           }),
         });
+        if (!emailResponse.ok) {
+          const emailResult = await emailResponse.json().catch(() => ({}));
+          emailError = emailResult.detail || emailResult.error || `Email service returned ${emailResponse.status}.`;
+        }
       } catch (emailSendErr) {
         console.warn("Could not dispatch verification email via backend SMTP:", emailSendErr);
+        emailError = emailSendErr instanceof Error ? emailSendErr.message : "Could not reach email service.";
       }
+    } else {
+      emailError ||= "Could not generate a verification link. Check Supabase Auth configuration.";
     }
 
     // 4. Insert or update in public.users
@@ -215,7 +229,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json(newDbUser, { status: 201 });
+    return NextResponse.json({
+      ...newDbUser,
+      email_sent: !emailError,
+      email_error: emailError,
+    }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message || "Internal server error" },

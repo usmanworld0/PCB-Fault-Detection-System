@@ -12,6 +12,7 @@ import {
 import { Layers, AlertTriangle, Cpu, ShieldAlert } from "lucide-react";
 import { Card, CardBody } from "./Card";
 import { IconBox } from "./IconBox";
+import { DEFECT_LABELS } from "@/lib/constants/defects";
 import { cn } from "@/lib/utils";
 
 export interface ChartStatItem {
@@ -31,14 +32,7 @@ interface DefectDistributionChartProps {
   className?: string;
 }
 
-const defaultData = [
-  { name: "Missing Hole", value: 330 },
-  { name: "Mouse Bite", value: 250 },
-  { name: "Open Circuit", value: 110 },
-  { name: "Short", value: 300 },
-  { name: "Spur", value: 190 },
-  { name: "Spurious Cu", value: 140 },
-];
+const defaultData = Object.values(DEFECT_LABELS).map((name) => ({ name, value: 0 }));
 
 export function DefectDistributionChart({
   title = "Defect Class Distribution",
@@ -49,32 +43,9 @@ export function DefectDistributionChart({
   stats,
   className,
 }: DefectDistributionChartProps) {
-  const defaultStats: ChartStatItem[] = [
-    {
-      title: "Missing Hole",
-      amount: "32",
-      percentage: 60,
-      icon: <Layers className="w-3.5 h-3.5" />,
-    },
-    {
-      title: "Mouse Bite",
-      amount: "18",
-      percentage: 45,
-      icon: <AlertTriangle className="w-3.5 h-3.5" />,
-    },
-    {
-      title: "Open Circuit",
-      amount: "12",
-      percentage: 30,
-      icon: <Cpu className="w-3.5 h-3.5" />,
-    },
-    {
-      title: "Short Circuit",
-      amount: "8",
-      percentage: 20,
-      icon: <ShieldAlert className="w-3.5 h-3.5" />,
-    },
-  ];
+  const defaultStats: ChartStatItem[] = Object.values(DEFECT_LABELS).map((title) => ({
+    title, amount: 0, percentage: 0, icon: <Layers className="w-3.5 h-3.5" />,
+  }));
 
   const items = stats || defaultStats;
   const isPositive = percentage !== undefined ? percentage >= 0 : true;
@@ -150,8 +121,8 @@ export function DefectDistributionChart({
             </p>
           </div>
 
-          {/* 4 Bottom Mini Metrics with Progress Bars */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 pt-2">
+          {/* Class metrics with Progress Bars */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 pt-2">
             {items.map((item, idx) => (
               <div key={idx} className="flex flex-col">
                 <div className="flex items-center gap-1.5 mb-1">

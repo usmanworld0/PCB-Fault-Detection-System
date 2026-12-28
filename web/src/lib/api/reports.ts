@@ -1,3 +1,4 @@
+import { normalizeDefectClass } from "@/lib/constants/defects";
 import { getSupabase } from "../supabase";
 import { apiFetch } from "./client";
 import { getMe } from "./auth";
@@ -159,7 +160,7 @@ export async function generateReport(payload: ReportGeneratePayload): Promise<Re
     let rows: any[] = inspections || [];
     if (payload.defect_class) {
       rows = rows.filter((r) => (r.defects || []).some((d: any) =>
-        (d.class || d.cls) === payload.defect_class
+        normalizeDefectClass(d.class || d.cls || "") === normalizeDefectClass(payload.defect_class!)
       ));
     }
     const total = rows.length;
@@ -174,7 +175,7 @@ export async function generateReport(payload: ReportGeneratePayload): Promise<Re
       const defs: any[] = r.defects || [];
       totalDefects += defs.length;
       defs.forEach((d) => {
-        const cls = d.class || d.cls || "unknown";
+        const cls = normalizeDefectClass(d.class || d.cls || "unknown");
         defectCounts[cls] = (defectCounts[cls] || 0) + 1;
       });
     });

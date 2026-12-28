@@ -61,7 +61,7 @@ export function SeverityChart({ defectsBySeverity }: SeverityChartProps) {
           <div className="flex items-center gap-2">
             <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
             <span className="text-xs font-semibold text-red-800">Critical Failure</span>
-            <span className="text-[10px] text-red-600/70 font-mono">(open / short)</span>
+            <span className="text-[10px] text-red-600/70 font-mono">(open / short at high confidence)</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-surface-500 font-mono">{getPercent(critical)}%</span>
@@ -75,7 +75,7 @@ export function SeverityChart({ defectsBySeverity }: SeverityChartProps) {
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
             <span className="text-xs font-semibold text-amber-800">Moderate Rework</span>
-            <span className="text-[10px] text-amber-600/70 font-mono">(spur / mousebite)</span>
+            <span className="text-[10px] text-amber-600/70 font-mono">(class and confidence policy)</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-surface-500 font-mono">{getPercent(moderate)}%</span>
@@ -89,7 +89,7 @@ export function SeverityChart({ defectsBySeverity }: SeverityChartProps) {
           <div className="flex items-center gap-2">
             <Info className="w-3.5 h-3.5 text-sky-600 shrink-0" />
             <span className="text-xs font-semibold text-sky-800">Minor Anomaly</span>
-            <span className="text-[10px] text-sky-600/70 font-mono">(copper / pinhole)</span>
+            <span className="text-[10px] text-sky-600/70 font-mono">(other classes at low confidence)</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-surface-500 font-mono">{getPercent(minor)}%</span>

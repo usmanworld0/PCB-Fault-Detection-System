@@ -1,8 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
+
+import '../models/defect_catalog.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/models.dart';
 import 'local_alert_notifications.dart';
 
@@ -297,7 +303,8 @@ class SupabaseService extends ChangeNotifier {
       if (_filterDefectType != null && _filterDefectType != 'All') {
         final hasDefect = item.defects.any(
           (d) =>
-              d.defectClass.toLowerCase() == _filterDefectType!.toLowerCase(),
+              normalizeDefectClass(d.defectClass) ==
+              normalizeDefectClass(_filterDefectType!),
         );
         if (!hasDefect) return false;
       }
@@ -401,9 +408,11 @@ class SupabaseService extends ChangeNotifier {
       final classCounts = <String, int>{};
       final severityCounts = <String, int>{};
       for (final defect in results[4] as List<Map<String, dynamic>>) {
-        final defectClass = defect['class']?.toString().trim();
+        final defectClass = normalizeDefectClass(
+          defect['class']?.toString() ?? '',
+        );
         final severity = defect['severity']?.toString().trim();
-        if (defectClass != null && defectClass.isNotEmpty) {
+        if (defectClass.isNotEmpty) {
           classCounts.update(
             defectClass,
             (count) => count + 1,
@@ -509,17 +518,24 @@ class SupabaseService extends ChangeNotifier {
     return allRows;
   }
 
+  Future<void> resetPasswordForEmail(String email) async {
+    if (_client == null) {
+      throw StateError('Supabase is not connected.');
+    }
+    await _client!.auth.resetPasswordForEmail(email.trim());
+  }
+
   Future<List<ModelSummary>> fetchModels() async {
     if (_client?.auth.currentSession == null) {
       throw StateError('Sign in before loading models.');
     }
-    final rows = await _client!
-        .from('models')
-        .select('name, arch, map50, map50_95, precision, recall, f1, cpu_ms')
-        .order('name');
-    return rows
-        .map((row) => ModelSummary.fromJson(Map<String, dynamic>.from(row)))
+    final encoded = await rootBundle.loadString('assets/models/catalog.json');
+    final catalog = (jsonDecode(encoded) as List)
+        .map(
+          (row) => ModelSummary.fromJson(Map<String, dynamic>.from(row as Map)),
+        )
         .toList();
+    return catalog;
   }
 
   Future<List<InspectionAlert>> fetchAlerts({int? criticalThreshold}) async {
@@ -882,4 +898,3 @@ class SupabaseService extends ChangeNotifier {
   /// Generate seed heatmap points
   /// High-fidelity enterprise PCB factory inspection data
 }
-

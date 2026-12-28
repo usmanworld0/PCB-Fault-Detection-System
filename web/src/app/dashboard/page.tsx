@@ -37,6 +37,7 @@ import { getNotifications } from "@/lib/api/notifications";
 import { getUsers } from "@/lib/api/users";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { Stats, InspectionListItem, Notification, User } from "@/types/models";
+import { DEFECT_LABELS, getDefectLabel, DEFECT_COLORS } from "@/lib/constants/defects";
 import { formatTimeAgo } from "@/lib/utils";
 
 export default function DashboardPage() {
@@ -87,7 +88,7 @@ export default function DashboardPage() {
     if (!stats) return undefined;
     if (stats.defects_by_class && Object.keys(stats.defects_by_class).length > 0) {
       return Object.entries(stats.defects_by_class).map(([key, val]) => ({
-        name: key.replace(/_/g, " "),
+        name: getDefectLabel(key),
         value: val,
       }));
     }
@@ -100,41 +101,15 @@ export default function DashboardPage() {
     return undefined;
   };
 
-  // Prepare Defect Distribution 4 Mini Stats
   const getChartMiniStats = () => {
     if (!stats?.defects_by_class) return undefined;
-    const missing = stats.defects_by_class["missing_hole"] ?? 0;
-    const bite = stats.defects_by_class["mouse_bite"] ?? 0;
-    const open = stats.defects_by_class["open_circuit"] ?? 0;
-    const short = stats.defects_by_class["short"] ?? 0;
-    const maxVal = Math.max(missing, bite, open, short, 1);
-
-    return [
-      {
-        title: "Missing Hole",
-        amount: missing,
-        percentage: Math.round((missing / maxVal) * 100),
-        icon: <Layers className="w-3.5 h-3.5" />,
-      },
-      {
-        title: "Mouse Bite",
-        amount: bite,
-        percentage: Math.round((bite / maxVal) * 100),
-        icon: <AlertTriangle className="w-3.5 h-3.5" />,
-      },
-      {
-        title: "Open Circuit",
-        amount: open,
-        percentage: Math.round((open / maxVal) * 100),
-        icon: <Cpu className="w-3.5 h-3.5" />,
-      },
-      {
-        title: "Short Circuit",
-        amount: short,
-        percentage: Math.round((short / maxVal) * 100),
-        icon: <ShieldAlert className="w-3.5 h-3.5" />,
-      },
-    ];
+    const maxVal = Math.max(...Object.values(stats.defects_by_class), 1);
+    return Object.entries(DEFECT_LABELS).map(([key, title]) => ({
+      title,
+      amount: stats.defects_by_class[key] ?? 0,
+      percentage: Math.round(((stats.defects_by_class[key] ?? 0) / maxVal) * 100),
+      icon: <Layers className="w-3.5 h-3.5" style={{ color: DEFECT_COLORS[key] }} />,
+    }));
   };
 
   // Prepare Inspection Trend Area Chart Data
@@ -391,7 +366,7 @@ export default function DashboardPage() {
                 <EngineOverviewCard
                   title="Deep Learning Core"
                   name="PCB Vision AI Engine"
-                  description="Real-time automated optical inspection (AOI) localized with YOLOv8 and Faster R-CNN neural architectures. Classifies surface flaws, missing holes, mouse bites, and solder short anomalies."
+                  description="Real-time automated optical inspection (AOI) localized with YOLOv8n/s/m, Faster R-CNN and RetinaNet neural architectures. Localizes 10 PCB defect classes including hole breakout, scratches and foreign material."
                   linkText="Explore Model Registry"
                   linkHref="/models"
                 />

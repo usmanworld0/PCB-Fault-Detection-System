@@ -66,7 +66,7 @@ export default function ModelsPage() {
         ) : loading ? (
           <div className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              {Array.from({ length: 4 }).map((_, i) => (
+              {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-32 w-full rounded-[15px]" />
               ))}
             </div>
@@ -81,7 +81,7 @@ export default function ModelsPage() {
         ) : (
           <div className="space-y-5">
             {/* Model Highlight Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {models.map((m) => {
                 const isSelected = selectedModel?.id === m.id;
                 return (
@@ -109,7 +109,7 @@ export default function ModelsPage() {
                     <div className="mt-1 flex items-baseline justify-between text-xs">
                       <span className="text-xs font-semibold text-[#A0AEC0]">Inference:</span>
                       <span className="text-xs font-bold text-[#319795]">
-                        {m.cpu_ms ? `${m.cpu_ms.toFixed(1)} ms` : "—"}
+                        {m.metrics_json?.gpu_inference_ms != null ? `${m.metrics_json.gpu_inference_ms.toFixed(1)} ms (GPU)` : m.cpu_ms ? `${m.cpu_ms.toFixed(1)} ms (CPU)` : "—"}
                       </span>
                     </div>
                   </div>
@@ -170,7 +170,7 @@ export default function ModelsPage() {
                           {m.f1 ? `${(m.f1 * 100).toFixed(1)}%` : "—"}
                         </td>
                         <td className="py-3.5 px-4 text-[#319795] font-bold">
-                          {m.cpu_ms ? `${m.cpu_ms.toFixed(1)} ms` : "—"}
+                          {m.metrics_json?.gpu_inference_ms != null ? `${m.metrics_json.gpu_inference_ms.toFixed(1)} ms (GPU)` : m.cpu_ms ? `${m.cpu_ms.toFixed(1)} ms (CPU)` : "—"}
                         </td>
                       </tr>
                     ))}

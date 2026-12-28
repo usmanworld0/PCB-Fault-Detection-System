@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../models/models.dart';
+import '../models/defect_catalog.dart';
 import '../theme/app_theme.dart';
 
 class PcbHeatmapView extends StatefulWidget {
@@ -133,7 +134,7 @@ class _PcbHeatmapViewState extends State<PcbHeatmapView> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '${_selectedPoint!.defectClass.toUpperCase()} (${_selectedPoint!.severity.value})',
+                      '${defectLabel(_selectedPoint!.defectClass)} (${_selectedPoint!.severity.value})',
                       style: AppTypography.mono.copyWith(
                         color: Colors.white,
                         fontSize: 10,

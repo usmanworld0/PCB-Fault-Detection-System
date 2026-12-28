@@ -1,3 +1,5 @@
+import 'defect_catalog.dart';
+
 /// User roles in the enterprise inspection system
 enum UserRole {
   admin,
@@ -162,7 +164,9 @@ class DefectItem {
     final box = json['box_2d'] is List ? (json['box_2d'] as List) : null;
     return DefectItem(
       id: json['id']?.toString() ?? UniqueKey().toString(),
-      defectClass: (json['class'] ?? json['cls'] ?? 'defect').toString(),
+      defectClass: normalizeDefectClass(
+        (json['class'] ?? json['cls'] ?? 'defect').toString(),
+      ),
       confidence: (json['confidence'] is num)
           ? (json['confidence'] as num).toDouble()
           : 0.88,
@@ -350,22 +354,22 @@ class InspectionRecord {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'captured_at': capturedAt.toIso8601String(),
-        'source': source,
-        'model': model,
-        'status': status.value,
-        'image_url': imageUrl,
-        'annotated_url': annotatedUrl,
-        'station_id': stationId,
-        'batch_number': batchNumber,
-        'review_status': reviewStatus,
-        'final_status': finalStatus.value,
-        'defects': defects.map((d) => d.toJson()).toList(),
-        'reviews': reviews.map((r) => r.toJson()).toList(),
-        'pcb_id': pcbId,
-        'image_index': imageIndex,
-      };
+    'id': id,
+    'captured_at': capturedAt.toIso8601String(),
+    'source': source,
+    'model': model,
+    'status': status.value,
+    'image_url': imageUrl,
+    'annotated_url': annotatedUrl,
+    'station_id': stationId,
+    'batch_number': batchNumber,
+    'review_status': reviewStatus,
+    'final_status': finalStatus.value,
+    'defects': defects.map((d) => d.toJson()).toList(),
+    'reviews': reviews.map((r) => r.toJson()).toList(),
+    'pcb_id': pcbId,
+    'image_index': imageIndex,
+  };
 
   InspectionRecord copyWith({
     InspectionStatus? finalStatus,
@@ -522,6 +526,7 @@ class ModelSummary {
   final double? recall;
   final double? f1;
   final double? inferenceTimeMs;
+  final bool inferenceIsGpu;
 
   const ModelSummary({
     required this.name,
@@ -532,6 +537,7 @@ class ModelSummary {
     required this.recall,
     required this.f1,
     required this.inferenceTimeMs,
+    this.inferenceIsGpu = false,
   });
 
   factory ModelSummary.fromJson(Map<String, dynamic> json) => ModelSummary(
@@ -542,7 +548,10 @@ class ModelSummary {
     precision: (json['precision'] as num?)?.toDouble(),
     recall: (json['recall'] as num?)?.toDouble(),
     f1: (json['f1'] as num?)?.toDouble(),
-    inferenceTimeMs: (json['cpu_ms'] as num?)?.toDouble(),
+    inferenceTimeMs:
+        ((json['metrics_json']?['gpu_inference_ms'] ?? json['cpu_ms']) as num?)
+            ?.toDouble(),
+    inferenceIsGpu: json['metrics_json']?['gpu_inference_ms'] != null,
   );
 }
 

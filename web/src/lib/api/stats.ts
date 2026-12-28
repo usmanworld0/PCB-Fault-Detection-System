@@ -1,5 +1,6 @@
 import { getSupabase } from "@/lib/supabase";
 import { apiFetch } from "./client";
+import { DEFECT_LABELS, normalizeDefectClass } from "@/lib/constants/defects";
 import { Stats, TrendItem } from "@/types/models";
 
 export async function getStats(): Promise<Stats> {
@@ -30,14 +31,7 @@ export async function getStats(): Promise<Stats> {
     const defectsList = defects || [];
     const totalDefects = defectsList.length;
     let criticalDefects = 0;
-    const defectsByClass: Record<string, number> = {
-      open: 0,
-      short: 0,
-      mousebite: 0,
-      spur: 0,
-      copper: 0,
-      pinhole: 0,
-    };
+    const defectsByClass: Record<string, number> = Object.fromEntries(Object.keys(DEFECT_LABELS).map((name) => [name, 0]));
     const defectsBySeverity: Record<string, number> = {
       Critical: 0,
       Moderate: 0,
@@ -45,7 +39,7 @@ export async function getStats(): Promise<Stats> {
     };
 
     for (const d of defectsList as any[]) {
-      const cls = d.class || d.cls;
+      const cls = normalizeDefectClass(d.class || d.cls || "");
       if (d.severity === "Critical") criticalDefects++;
       if (cls && defectsByClass[cls] !== undefined) {
         defectsByClass[cls]++;

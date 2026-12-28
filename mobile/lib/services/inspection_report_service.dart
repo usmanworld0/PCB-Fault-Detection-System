@@ -4,6 +4,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../models/models.dart';
+import '../models/defect_catalog.dart';
 
 class InspectionReportService {
   static Future<void> share(InspectionRecord inspection) async {
@@ -56,7 +57,7 @@ class InspectionReportService {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      '${defect.defectClass} • ${defect.severity.value}',
+                      '${defectLabel(defect.defectClass)} • ${defect.severity.value}',
                       style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                     ),
                     pw.Text(

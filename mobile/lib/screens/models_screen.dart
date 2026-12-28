@@ -163,7 +163,9 @@ class _ModelsScreenState extends State<ModelsScreen> {
                 _metric('Recall', model.recall, metricWidth),
                 _metric('F1', model.f1, metricWidth),
                 _metric(
-                  'Inference time',
+                  model.inferenceIsGpu
+                      ? 'GPU inference time'
+                      : 'CPU inference time',
                   model.inferenceTimeMs,
                   metricWidth,
                   suffix: ' ms',

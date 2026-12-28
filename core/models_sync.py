@@ -21,7 +21,7 @@ def sync_models():
     if not MODELS_DIR.exists():
         return 0, 0, "models directory is missing"
 
-    model_files = [d for d in MODELS_DIR.iterdir() if d.is_dir() and (d / "metrics.json").is_file()]
+    model_files = [d for d in MODELS_DIR.iterdir() if d.is_dir() and d.name.endswith("_v2") and (d / "metrics.json").is_file()]
     if not model_files:
         return 0, 0, "no model metrics found"
 
@@ -43,8 +43,8 @@ def sync_models():
                 payload = {
                     "id": str(uuid.uuid4()),
                     "name": name,
-                    "arch": metrics.get("arch", name),
-                    "dataset": metrics.get("dataset", "DeepPCB"),
+                    "arch": metrics.get("arch", "yolov8" if name.startswith("yolo") else name.removesuffix("_v2")),
+                    "dataset": metrics.get("dataset", metrics.get("test_split", "unified")),
                     "map50": metrics.get("mAP50", metrics.get("map50")),
                     "map50_95": metrics.get("mAP50_95", metrics.get("map50_95")),
                     "precision": metrics.get("precision"),

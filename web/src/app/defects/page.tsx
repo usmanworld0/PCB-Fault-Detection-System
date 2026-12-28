@@ -11,7 +11,11 @@ const descriptions: Record<string, string> = {
   mousebite: "A small bite-shaped edge defect, often left by breakaway tabs during panel separation.",
   spur: "An unwanted projection of copper extending from a trace or pad, which can reduce spacing to nearby conductors.",
   copper: "Excess or misplaced copper material outside the intended trace, pad, or copper pour boundary.",
-  pinhole: "A missing or undersized drilled hole at a location where the board design requires an opening.",
+  missing_hole: "A missing drilled hole where the board design requires an opening.",
+  hole_breakout: "A drilled hole that breaks through the edge of its surrounding copper pad.",
+  conductor_scratch: "A scratch or gouge in a copper conductor that can reduce its width or continuity.",
+  conductor_foreign: "Foreign material on a copper conductor or pad that can affect electrical performance.",
+  base_foreign: "Foreign material on the insulating board substrate outside the intended copper features.",
 };
 
 export default function DefectsPage() {

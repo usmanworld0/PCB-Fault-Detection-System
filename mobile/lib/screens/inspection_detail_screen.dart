@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/supabase_service.dart';
 import '../models/models.dart';
+import '../models/defect_catalog.dart';
 import '../theme/app_theme.dart';
 import '../services/inspection_report_service.dart';
 import 'dart:math' as math;
@@ -342,7 +343,7 @@ class _InspectionDetailScreenState extends State<InspectionDetailScreen> {
                     borderRadius: BorderRadius.circular(3),
                   ),
                   child: Text(
-                    '${defect.defectClass} ${(defect.confidence * 100).toStringAsFixed(0)}%',
+                    '${defectLabel(defect.defectClass)} ${(defect.confidence * 100).toStringAsFixed(0)}%',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.mono.copyWith(
@@ -565,7 +566,7 @@ class _InspectionDetailScreenState extends State<InspectionDetailScreen> {
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
-                                defect.defectClass.toUpperCase(),
+                                defectLabel(defect.defectClass),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.mono.copyWith(

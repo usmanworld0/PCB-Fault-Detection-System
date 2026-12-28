@@ -106,13 +106,16 @@ export default function UsersPage() {
         password: newPassword,
         role: newRole,
       });
+      const delivery = created as User & { email_sent?: boolean; email_error?: string | null };
       setIsModalOpen(false);
       setNewEmail("");
       setNewPassword("");
       setUsers((prev) => [created, ...prev.filter((u) => u.email !== created.email)]);
       showToast(
-        `Created account for ${created.email} (${created.role.toUpperCase()}). An email verification link was sent to their inbox.`,
-        "success"
+        delivery.email_sent === false
+          ? `Created account for ${created.email}, but the verification email was not sent. ${delivery.email_error || "Check email service settings and retry."}`
+          : `Created account for ${created.email} (${created.role.toUpperCase()}). An email verification link was sent to their inbox.`,
+        delivery.email_sent === false ? "error" : "success"
       );
     } catch (err: any) {
       setFormError(err.message || "Failed to create user.");

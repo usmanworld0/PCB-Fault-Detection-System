@@ -9,7 +9,8 @@ import numpy as np
 
 from .severity import rate
 
-DEFAULT_CLASSES = ["open", "short", "mousebite", "spur", "copper", "pinhole"]
+DEFAULT_CLASSES = ["open", "short", "mousebite", "spur", "copper", "missing_hole",
+                   "hole_breakout", "conductor_scratch", "conductor_foreign", "base_foreign"]
 TILE_TRIGGER = 1.5      # images larger than this many times the model size are cut into tiles
 TILE_OVERLAP = 0.2
 
@@ -274,7 +275,7 @@ class ModelLoader:
 
 
 def list_models(models_dir):
-    """Returns {label: loader_function}. Each subfolder of models/ with a model is one model.
+    """Returns {label: loader_function} for current v2 model folders.
     Only models physically present in the models folder are returned.
     Torch models only show up if torch and torchvision are installed."""
     found = {}
@@ -286,7 +287,7 @@ def list_models(models_dir):
         have_torch = True
     except Exception:
         have_torch = False
-    for d in sorted(p for p in models_dir.iterdir() if p.is_dir()):
+    for d in sorted(p for p in models_dir.iterdir() if p.is_dir() and p.name.endswith("_v2")):
         is_onnx = (d / "model.onnx").exists()
         is_tv = (d / "model.pt").exists() and (d / "config.json").exists()
         if not (is_onnx or (is_tv and have_torch)):

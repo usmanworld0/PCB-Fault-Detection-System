@@ -1,3 +1,4 @@
+import { normalizeDefectClass } from "@/lib/constants/defects";
 import { getSupabase } from "@/lib/supabase";
 import { apiFetch } from "./client";
 import { getMe } from "./auth";
@@ -103,7 +104,7 @@ export async function getInspections(params: InspectionListParams = {}): Promise
     if (params.defect_class) {
       filteredItems = items.filter((_, idx) => {
         const defects = data?.[idx]?.defects || [];
-        return defects.some((d: any) => (d.class || d.cls) === params.defect_class);
+        return defects.some((d: any) => normalizeDefectClass(d.class || d.cls || "") === normalizeDefectClass(params.defect_class!));
       });
     }
 
