@@ -2,7 +2,6 @@
 
 import React from "react";
 import Link from "next/link";
-import { LayoutDashboard, ScanLine, FileText } from "lucide-react";
 
 export function AuthNavbar() {
   return (
@@ -32,42 +31,6 @@ export function AuthNavbar() {
         </div>
       </Link>
 
-      {/* Nav Links (Hidden on small mobile screens, visible on md+) */}
-      <div className="hidden md:flex items-center gap-5">
-        <Link
-          href="/dashboard"
-          className="flex items-center gap-1.5 text-xs font-bold text-[#718096] hover:text-[#2D3748] transition-colors"
-        >
-          <LayoutDashboard className="w-3.5 h-3.5 text-[#4FD1C5]" />
-          <span>DASHBOARD</span>
-        </Link>
-        <Link
-          href="/inspections"
-          className="flex items-center gap-1.5 text-xs font-bold text-[#718096] hover:text-[#2D3748] transition-colors"
-        >
-          <ScanLine className="w-3.5 h-3.5 text-[#4FD1C5]" />
-          <span>INSPECTIONS</span>
-        </Link>
-        <Link
-          href="/login"
-          className="flex items-center gap-1.5 text-xs font-bold text-[#718096] hover:text-[#2D3748] transition-colors"
-        >
-          <FileText className="w-3.5 h-3.5 text-[#4FD1C5]" />
-          <span>SIGN IN</span>
-        </Link>
-      </div>
-
-      {/* Action CTA: Responsive Documentation Button */}
-      <Link
-        href="/models"
-        className="shrink-0 px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-white shadow-xs hover:opacity-95 transition-all"
-        style={{
-          background: "linear-gradient(81.62deg, #313860 2.25%, #151928 79.87%)",
-        }}
-      >
-        <span className="hidden sm:inline">DOCUMENTATION</span>
-        <span className="sm:hidden">DOCS</span>
-      </Link>
     </nav>
   );
 }

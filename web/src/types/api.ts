@@ -23,8 +23,6 @@ export interface InspectionListParams {
   date_from?: string;
   date_to?: string;
   defect_class?: string;
-  station_id?: string;
-  review_status?: string;
   search?: string;
   pcb_id?: string;
   operator_email?: string;
@@ -53,7 +51,6 @@ export interface ReportGeneratePayload {
   status?: string;
   model?: string;
   defect_class?: string;
-  station_id?: string;
   operator_email?: string;
   current_user_role?: string;
 }

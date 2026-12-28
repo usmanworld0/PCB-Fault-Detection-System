@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from .models import InspectionStatus, ReviewStatus, Severity, UserRole
+from .models import InspectionStatus, Severity, UserRole
 
 
 class LoginRequest(BaseModel):
@@ -69,27 +69,6 @@ class DefectResponse(BaseModel):
     box_y2: float
 
 
-class ReviewResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: UUID
-    inspection_id: UUID
-    automated_result: InspectionStatus
-    review_decision: str
-    final_result: InspectionStatus
-    reviewer_id: UUID | None = None
-    reviewer_email: str
-    justification: str
-    notes: str | None = None
-    created_at: datetime
-
-
-class ReviewCreate(BaseModel):
-    inspection_id: UUID
-    review_decision: str = Field(description="CONFIRM, OVERRIDE_PASS, or OVERRIDE_FAIL")
-    justification: str = Field(default="", description="Required if overriding result")
-    notes: str | None = None
-
-
 class InspectionListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -98,9 +77,6 @@ class InspectionListItem(BaseModel):
     model: str
     defect_count: int
     image_url: str
-    station_id: str | None = None
-    review_status: str = "UNREVIEWED"
-    final_status: InspectionStatus | None = None
     operator_email: str | None = None
     operator_role: str | None = None
 
@@ -119,17 +95,11 @@ class InspectionDetailResponse(BaseModel):
     status: InspectionStatus
     image_url: str
     annotated_url: str
-    station_id: str | None = None
     local_id: int | None = None
-    review_status: str = "UNREVIEWED"
-    final_status: InspectionStatus | None = None
-    reviewed_by: str | None = None
-    reviewed_at: datetime | None = None
     operator_email: str | None = None
     operator_role: str | None = None
     created_at: datetime
     defects: list[DefectResponse]
-    reviews: list[ReviewResponse] = []
 
 
 class ModelIngest(BaseModel):
@@ -168,7 +138,6 @@ class StatsResponse(BaseModel):
     yield_rate: float
     total_defects: int
     critical_defects: int
-    pending_reviews: int
     active_alerts: int
     defects_by_class: dict[str, int]
     defects_by_severity: dict[str, int]
@@ -220,7 +189,6 @@ class ReportCreate(BaseModel):
     status: InspectionStatus | None = None
     model: str | None = None
     defect_class: str | None = None
-    station_id: str | None = None
 
 
 class ReportResponse(BaseModel):

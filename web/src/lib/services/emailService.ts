@@ -59,7 +59,6 @@ export async function sendTestEmail(recipient?: string): Promise<{ success: bool
 export interface DefectAlertData {
   id: string;
   pcb_id?: string;
-  station_id?: string;
   status: string;
   operator_email?: string;
   model?: string;

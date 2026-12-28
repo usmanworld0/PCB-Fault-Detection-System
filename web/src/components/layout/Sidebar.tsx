@@ -15,6 +15,7 @@ import {
   X,
   FileText,
   User,
+  ShieldAlert,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { RoleBadge } from "@/components/common/RoleBadge";
@@ -39,6 +40,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         { label: "Inspections", href: "/inspections", icon: ScanLine },
         { label: "Model Registry", href: "/models", icon: Cpu },
         { label: "Quality Reports", href: "/reports", icon: FileSpreadsheet },
+        { label: "Defect Catalog", href: "/defects", icon: ShieldAlert },
         { label: "Station Alerts", href: "/notifications", icon: Bell },
       ],
     },

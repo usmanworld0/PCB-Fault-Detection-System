@@ -36,6 +36,9 @@ export default function ReportsPage() {
   const [format, setFormat] = useState("CSV");
   const [statusFilter, setStatusFilter] = useState("");
   const [modelFilter, setModelFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [defectFilter, setDefectFilter] = useState("");
   const [generating, setGenerating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -61,6 +64,12 @@ export default function ReportsPage() {
     setFormError(null);
     setGenerating(true);
 
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      setFormError("Start date must be on or before the end date.");
+      setGenerating(false);
+      return;
+    }
+
     try {
       const newReport = await generateReport({
         title,
@@ -68,6 +77,9 @@ export default function ReportsPage() {
         format,
         status: statusFilter || undefined,
         model: modelFilter || undefined,
+        date_from: dateFrom ? `${dateFrom}T00:00:00.000Z` : undefined,
+        date_to: dateTo ? `${dateTo}T23:59:59.999Z` : undefined,
+        defect_class: defectFilter || undefined,
         operator_email: user?.email,
         current_user_role: role,
       });
@@ -227,6 +239,27 @@ export default function ReportsPage() {
                     <option value="fasterrcnn">Faster R-CNN</option>
                     <option value="retinanet">RetinaNet</option>
                   </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#A0AEC0] uppercase tracking-wider mb-1">From Date</label>
+                    <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} className="w-full px-3 py-2 bg-white border border-gray-200/80 rounded-[10px] text-xs text-[#2D3748] focus:outline-none focus:ring-1 focus:ring-[#4FD1C5]" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#A0AEC0] uppercase tracking-wider mb-1">To Date</label>
+                    <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} className="w-full px-3 py-2 bg-white border border-gray-200/80 rounded-[10px] text-xs text-[#2D3748] focus:outline-none focus:ring-1 focus:ring-[#4FD1C5]" />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#A0AEC0] uppercase tracking-wider mb-1">Defect Class</label>
+                    <select value={defectFilter} onChange={(e) => setDefectFilter(e.target.value)} className="w-full px-3 py-2 bg-white border border-gray-200/80 rounded-[10px] text-xs font-medium text-[#2D3748] focus:outline-none focus:ring-1 focus:ring-[#4FD1C5]">
+                      <option value="">All Defects</option>
+                      {Object.entries(DEFECT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">

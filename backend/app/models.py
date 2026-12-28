@@ -35,11 +35,6 @@ class InspectionStatus(str, Enum):
     FAIL = "FAIL"
 
 
-class ReviewStatus(str, Enum):
-    UNREVIEWED = "UNREVIEWED"
-    CONFIRMED = "CONFIRMED"
-    OVERRIDDEN = "OVERRIDDEN"
-
 
 class Severity(str, Enum):
     Minor = "Minor"
@@ -69,18 +64,12 @@ class Inspection(Base):
     status: Mapped[InspectionStatus] = mapped_column(SAEnum(InspectionStatus), index=True)
     image_url: Mapped[str] = mapped_column(String(1024))
     annotated_url: Mapped[str] = mapped_column(String(1024))
-    station_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
-    local_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    review_status: Mapped[str] = mapped_column(String(50), default="UNREVIEWED", index=True)
-    final_status: Mapped[InspectionStatus | None] = mapped_column(SAEnum(InspectionStatus), nullable=True)
-    reviewed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    local_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True, index=True)
     operator_email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     operator_role: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
     defects: Mapped[list["Defect"]] = relationship(back_populates="inspection", cascade="all, delete-orphan")
-    reviews: Mapped[list["Review"]] = relationship(back_populates="inspection", cascade="all, delete-orphan", order_by="Review.created_at.desc()")
 
 
 class Defect(Base):
@@ -114,23 +103,6 @@ class Model(Base):
     cpu_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     metrics_json: Mapped[dict] = mapped_column(JSON)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
-
-
-class Review(Base):
-    __tablename__ = "reviews"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    inspection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inspections.id", ondelete="CASCADE"), index=True)
-    automated_result: Mapped[InspectionStatus] = mapped_column(SAEnum(InspectionStatus))
-    review_decision: Mapped[str] = mapped_column(String(50))  # CONFIRM, OVERRIDE_PASS, OVERRIDE_FAIL
-    final_result: Mapped[InspectionStatus] = mapped_column(SAEnum(InspectionStatus))
-    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
-    reviewer_email: Mapped[str] = mapped_column(String(255))
-    justification: Mapped[str] = mapped_column(Text)
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
-
-    inspection: Mapped[Inspection] = relationship(back_populates="reviews")
 
 
 class AuditLog(Base):

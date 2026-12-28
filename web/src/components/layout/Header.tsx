@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
-  Search,
   Settings,
   User as UserIcon,
   Menu,
@@ -22,7 +21,6 @@ export function Header({ onToggleSidebar }: HeaderProps) {
   const pathname = usePathname();
   const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -50,6 +48,7 @@ export function Header({ onToggleSidebar }: HeaderProps) {
     if (path.startsWith("/inspections")) return { category: "Pages", title: "Inspections" };
     if (path.startsWith("/models")) return { category: "Pages", title: "Model Registry" };
     if (path.startsWith("/reports")) return { category: "Pages", title: "Reports" };
+    if (path.startsWith("/defects")) return { category: "Pages", title: "Defect Catalog" };
     if (path.startsWith("/notifications")) return { category: "Pages", title: "Station Alerts" };
     if (path.startsWith("/users")) return { category: "Pages", title: "Users" };
     if (path.startsWith("/profile")) return { category: "Pages", title: "Profile" };
@@ -83,23 +82,8 @@ export function Header({ onToggleSidebar }: HeaderProps) {
           </div>
         </div>
 
-        {/* Right Side: Search, Profile, Settings, Bell */}
-        <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-3 w-full sm:w-auto">
-          {/* Responsive Search Box */}
-          <div className="relative flex items-center flex-1 sm:flex-initial sm:w-48 md:w-56 min-w-0">
-            <div className="absolute inset-y-0 left-0 pl-2.5 sm:pl-3 flex items-center pointer-events-none text-gray-400">
-              <Search className="w-3.5 h-3.5" />
-            </div>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search..."
-              autoComplete="off"
-              className="w-full pl-8 pr-2.5 sm:pr-3 py-1.5 text-xs text-[#2D3748] bg-white border border-gray-200 rounded-[15px] focus:outline-none focus:border-[#4FD1C5] focus:ring-1 focus:ring-[#4FD1C5] transition-all placeholder:text-[#A0AEC0]"
-            />
-          </div>
-
+        {/* Right Side: Profile, Settings, Bell */}
+        <div className="flex items-center justify-end gap-1.5 sm:gap-3 w-full sm:w-auto">
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* User Profile Button */}
             <Link

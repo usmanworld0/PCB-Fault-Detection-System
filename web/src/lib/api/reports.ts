@@ -148,7 +148,6 @@ export async function generateReport(payload: ReportGeneratePayload): Promise<Re
 
     if (payload.status) query = (query as any).eq("status", payload.status);
     if (payload.model) query = (query as any).ilike("model", `%${payload.model}%`);
-    if (payload.station_id) query = (query as any).eq("station_id", payload.station_id);
     if (payload.date_from) query = (query as any).gte("captured_at", payload.date_from);
     if (payload.date_to) query = (query as any).lte("captured_at", payload.date_to);
 
@@ -157,10 +156,15 @@ export async function generateReport(payload: ReportGeneratePayload): Promise<Re
     });
     if (inspErr) throw new Error(inspErr.message);
 
-    const rows: any[] = inspections || [];
+    let rows: any[] = inspections || [];
+    if (payload.defect_class) {
+      rows = rows.filter((r) => (r.defects || []).some((d: any) =>
+        (d.class || d.cls) === payload.defect_class
+      ));
+    }
     const total = rows.length;
     const passCount = rows.filter(
-      (r) => (r.final_status || r.status) === "PASS"
+      (r) => r.status === "PASS"
     ).length;
     const failCount = total - passCount;
     const defectCounts: Record<string, number> = {};
@@ -177,7 +181,7 @@ export async function generateReport(payload: ReportGeneratePayload): Promise<Re
 
     // 2. Build structured CSV content
     const csvHeader =
-      "Inspection ID,PCB ID,Image Index,Captured At,AI Status,Final Status,Model,Defect Count,Station ID,Operator Email,Defects Summary\n";
+      "Inspection ID,PCB ID,Image Index,Captured At,Status,Model,Defect Count,Operator Email,Defects Summary\n";
     const csvRows = rows
       .map((r) => {
         const defs: any[] = r.defects || [];
@@ -190,10 +194,8 @@ export async function generateReport(payload: ReportGeneratePayload): Promise<Re
           r.image_index ?? 1,
           r.captured_at || "",
           r.status || "",
-          r.final_status || r.status || "",
           r.model || "",
           defs.length,
-          r.station_id || "",
           r.operator_email || "",
           `"${defClasses.replace(/"/g, '""')}"`,
         ].join(",");
@@ -215,7 +217,6 @@ export async function generateReport(payload: ReportGeneratePayload): Promise<Re
       filters: {
         status: payload.status,
         model: payload.model,
-        station_id: payload.station_id,
         date_from: payload.date_from,
         date_to: payload.date_to,
       },
@@ -274,8 +275,9 @@ export async function generateReport(payload: ReportGeneratePayload): Promise<Re
           format: (payload.format ?? "CSV").toUpperCase(),
           status: payload.status,
           model: payload.model,
+          date_from: payload.date_from,
+          date_to: payload.date_to,
           defect_class: payload.defect_class,
-          station_id: payload.station_id,
         }),
       });
 

@@ -64,12 +64,6 @@ export async function getInspections(params: InspectionListParams = {}): Promise
     if (params.model) {
       query = query.eq("model", params.model);
     }
-    if (params.station_id) {
-      query = query.eq("station_id", params.station_id);
-    }
-    if (params.review_status) {
-      query = query.eq("review_status", params.review_status);
-    }
     if (params.date_from) {
       query = query.gte("captured_at", params.date_from);
     }
@@ -80,7 +74,7 @@ export async function getInspections(params: InspectionListParams = {}): Promise
       query = query.eq("pcb_id", params.pcb_id);
     }
     if (params.search) {
-      query = query.or(`source.ilike.%${params.search}%,station_id.ilike.%${params.search}%,model.ilike.%${params.search}%,pcb_id.ilike.%${params.search}%`);
+      query = query.or(`source.ilike.%${params.search}%,model.ilike.%${params.search}%,pcb_id.ilike.%${params.search}%`);
     }
 
     const limit = params.limit ?? 20;
@@ -99,9 +93,6 @@ export async function getInspections(params: InspectionListParams = {}): Promise
       image_url: row.image_url || row.image_path || "",
       annotated_url: row.annotated_url || row.annotated_image_path || row.image_url || "",
       source: row.source || row.source_image_name || "capture.jpg",
-      station_id: row.station_id || "STATION-01",
-      review_status: row.review_status || "UNREVIEWED",
-      final_status: row.final_status || row.status,
       operator_email: row.operator_email,
       operator_role: row.operator_role,
       pcb_id: row.pcb_id || undefined,
@@ -179,12 +170,8 @@ export async function getInspectionDetail(id: string): Promise<InspectionDetail>
       annotated_url: data.annotated_url || data.annotated_image_path || data.image_url || "",
       model: data.model || "yolov8s",
       status: data.status,
-      station_id: data.station_id || "STATION-01",
       created_at: data.captured_at,
       defects,
-      reviews: [],
-      review_status: data.review_status || "UNREVIEWED",
-      final_status: data.final_status || data.status,
       operator_email: data.operator_email,
       operator_role: data.operator_role,
       pcb_id: data.pcb_id || undefined,
@@ -226,9 +213,6 @@ export async function getSubInspections(pcbId: string): Promise<InspectionListIt
       image_url: row.image_url || row.image_path || "",
       annotated_url: row.annotated_url || row.annotated_image_path || row.image_url || "",
       source: row.source || row.source_image_name || "capture.jpg",
-      station_id: row.station_id || "STATION-01",
-      review_status: row.review_status || "UNREVIEWED",
-      final_status: row.final_status || row.status,
       operator_email: row.operator_email,
       operator_role: row.operator_role,
       pcb_id: row.pcb_id || undefined,

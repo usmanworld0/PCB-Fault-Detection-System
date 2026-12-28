@@ -811,115 +811,6 @@ class SupabaseService extends ChangeNotifier {
     }
   }
 
-  /// Submit an audit review for an inspection (Accept, Reject, Reclassify)
-  Future<bool> submitReview({
-    required String inspectionId,
-    required ReviewDecision decision,
-    required String reviewerEmail,
-    required String justification,
-    String? notes,
-    String? newDefectClass,
-    String? defectId,
-  }) async {
-    final now = DateTime.now();
-    final finalStatus = (decision == ReviewDecision.overridePass)
-        ? InspectionStatus.pass
-        : InspectionStatus.fail;
-
-    final review = ReviewRecord(
-      id: 'rev_${now.millisecondsSinceEpoch}',
-      inspectionId: inspectionId,
-      automatedResult: 'FAIL',
-      reviewDecision: decision.value,
-      finalResult: finalStatus.value,
-      reviewerEmail: reviewerEmail,
-      justification: justification,
-      notes: notes,
-      createdAt: now,
-    );
-
-    // 1. Try updating Supabase directly
-    if (_client?.auth.currentSession != null) {
-      try {
-        await _client!.from('reviews').insert({
-          'inspection_id': inspectionId,
-          'automated_result': 'FAIL',
-          'review_decision': decision.value,
-          'final_result': finalStatus.value,
-          'reviewer_email': reviewerEmail,
-          'justification': justification,
-          'notes': notes,
-        });
-
-        await _client!
-            .from('inspections')
-            .update({
-              'review_status': decision == ReviewDecision.confirm
-                  ? 'confirmed'
-                  : 'overridden',
-              'final_status': finalStatus.value,
-            })
-            .eq('id', inspectionId);
-
-        // Also record audit log in Supabase
-        await _client!.from('audit_logs').insert({
-          'action': 'INSPECTION_REVIEW',
-          'entity': 'inspections',
-          'entity_id': inspectionId,
-          'user_email': reviewerEmail,
-          'description':
-              'Decision: ${decision.label} - Justification: $justification',
-        });
-      } catch (e) {
-        debugPrint('Supabase direct review submission note: $e');
-      }
-    }
-
-    // 2. Update local state reactively
-    final index = _inspections.indexWhere((i) => i.id == inspectionId);
-    if (index != -1) {
-      final old = _inspections[index];
-      List<DefectItem> updatedDefects = old.defects;
-
-      if (decision == ReviewDecision.reclassify &&
-          newDefectClass != null &&
-          defectId != null) {
-        updatedDefects = old.defects.map((d) {
-          if (d.id == defectId) {
-            return d.copyWith(
-              defectClass: newDefectClass,
-              status: 'reclassified',
-            );
-          }
-          return d;
-        }).toList();
-      } else if (decision == ReviewDecision.overridePass) {
-        updatedDefects = old.defects
-            .map((d) => d.copyWith(status: 'rejected_false_positive'))
-            .toList();
-      } else {
-        updatedDefects = old.defects
-            .map((d) => d.copyWith(status: 'confirmed_defect'))
-            .toList();
-      }
-
-      final updatedReviews = List<ReviewRecord>.from(old.reviews)
-        ..insert(0, review);
-      _inspections[index] = old.copyWith(
-        finalStatus: finalStatus,
-        reviewStatus: decision == ReviewDecision.confirm
-            ? 'CONFIRMED'
-            : 'OVERRIDDEN',
-        defects: updatedDefects,
-        reviews: updatedReviews,
-      );
-
-      notifyListeners();
-    }
-
-    return true;
-  }
-
   /// Batch inspection workflow: processes multiple boards sequentially
   Future<void> runBatchInspection(List<String> boardNames) async {
     _isBatchProcessing = true;
@@ -976,8 +867,6 @@ class SupabaseService extends ChangeNotifier {
             'source': newRecord.source,
             'model': newRecord.model,
             'status': newRecord.status.value,
-            'station_id': newRecord.stationId,
-            'review_status': newRecord.reviewStatus,
           });
         } catch (_) {}
       }

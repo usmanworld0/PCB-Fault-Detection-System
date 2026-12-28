@@ -317,7 +317,7 @@ export default function LoginPage() {
         </div>
 
         {/* Right Column: Hero Cover Image Panel with PCB x NCP Branding */}
-        <div className="hidden md:block w-[46vw] max-w-[620px] h-[78vh] max-h-[820px] rounded-bl-[25px] rounded-tl-[25px] overflow-hidden relative shadow-xl">
+        <div className="hidden md:block w-[46vw] max-w-[620px] h-[78vh] max-h-[820px] rounded-[25px] overflow-hidden relative shadow-xl">
           <div
             className="w-full h-full bg-cover bg-center transition-transform duration-700 hover:scale-105"
             style={{

@@ -343,7 +343,6 @@ def send_email(
 def send_defect_email_alert(
     inspection_id: str,
     pcb_id: Optional[str],
-    station_id: Optional[str],
     model: str,
     status: str,
     defect_count: int,
@@ -433,10 +432,6 @@ def send_defect_email_alert(
                         <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #A0AEC0;">PCB ID</div>
                         <div style="font-size: 14px; font-weight: bold; color: #2D3748; margin-top: 2px;">{pcb_id or 'Unassigned'}</div>
                       </td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #EDF2F7;" width="50%">
-                        <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #A0AEC0;">Station ID</div>
-                        <div style="font-size: 14px; font-weight: bold; color: #2D3748; margin-top: 2px;">{station_id or 'STATION-01'}</div>
-                      </td>
                     </tr>
                     <tr>
                       <td style="padding: 12px 16px; border-right: 1px solid #EDF2F7;" width="50%">
@@ -479,7 +474,6 @@ def send_defect_email_alert(
     [PCB DEFECT ALERT] Board FAILED: {pcb_tag}
     Status: {status}
     Defects: {defect_count}
-    Station ID: {station_id or 'STATION-01'}
     AI Model: {model}
     Operator: {operator_email or 'System'}
 

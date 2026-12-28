@@ -221,19 +221,10 @@ export default function DashboardPage() {
         },
       ];
 
-      if (item.reviewer_email) {
-        const revEmail = item.reviewer_email.toLowerCase();
-        const revAvatar = userAvatarMap[revEmail] || (currentUser?.email?.toLowerCase() === revEmail ? currentUser?.avatar_url : undefined);
-        members.push({
-          name: item.reviewer_email.split("@")[0],
-          avatar: revAvatar || undefined,
-        });
-      }
-
       return {
         id: item.id,
         name: item.pcb_id || `PCB-${item.id.slice(0, 8)}`,
-        subName: `Sub #${item.image_index ?? 1} · ${item.station_id || "Station 01"}`,
+        subName: `Sub #${item.image_index ?? 1}`,
         members,
         budget: item.model,
         progression: completionRate,

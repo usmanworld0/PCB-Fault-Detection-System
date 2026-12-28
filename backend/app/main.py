@@ -11,7 +11,15 @@ from .auth import hash_password
 from .config import get_settings
 from .db import Base, SessionLocal, engine
 from .models import Model, User, UserRole
-from .routers import audit, auth, inspections, models_router, notifications, reports, reviews, settings as settings_router, stats, users
+from .features.audit.router import router as audit
+from .features.auth.router import router as auth
+from .features.inspections.router import router as inspections
+from .features.models_router.router import router as models_router
+from .features.notifications.router import router as notifications
+from .features.reports.router import router as reports
+from .features.settings.router import router as settings_router
+from .features.stats.router import router as stats
+from .features.users.router import router as users
 
 
 @asynccontextmanager
@@ -79,13 +87,12 @@ static_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 # Mount all routers
-app.include_router(auth.router)
-app.include_router(inspections.router)
-app.include_router(models_router.router)
-app.include_router(stats.router)
-app.include_router(reviews.router)
-app.include_router(users.router)
-app.include_router(audit.router)
-app.include_router(notifications.router)
-app.include_router(reports.router)
-app.include_router(settings_router.router)
+app.include_router(auth)
+app.include_router(inspections)
+app.include_router(models_router)
+app.include_router(stats)
+app.include_router(users)
+app.include_router(audit)
+app.include_router(notifications)
+app.include_router(reports)
+app.include_router(settings_router)

@@ -48,12 +48,10 @@ export function RecentInspectionsTable({ inspections }: RecentInspectionsTablePr
                 <th className="py-2.5 px-3 font-semibold">PCB Unique ID</th>
                 <th className="py-2.5 px-3 font-semibold">Sub-Image</th>
                 <th className="py-2.5 px-3 font-semibold">Timestamp</th>
-                <th className="py-2.5 px-3 font-semibold">Station</th>
                 <th className="py-2.5 px-3 font-semibold">Operator</th>
                 <th className="py-2.5 px-3 font-semibold">AI Model</th>
                 <th className="py-2.5 px-3 font-semibold">Disposition</th>
                 <th className="py-2.5 px-3 font-semibold">Defects</th>
-                <th className="py-2.5 px-3 font-semibold">Review Status</th>
                 <th className="py-2.5 px-3 font-semibold text-right">Action</th>
               </tr>
             </thead>
@@ -87,11 +85,6 @@ export function RecentInspectionsTable({ inspections }: RecentInspectionsTablePr
                     <div className="text-[10px] text-surface-400 font-mono">{formatTimeAgo(item.captured_at)}</div>
                   </td>
                   <td className="py-2.5 px-3">
-                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-100 text-surface-700 border border-surface-200">
-                      {item.station_id || "STATION-01"}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3">
                     {item.operator_email ? (
                       <div className="flex flex-col">
                         <span className="font-mono text-[11px] text-surface-900 font-medium truncate max-w-[130px]" title={item.operator_email}>
@@ -102,7 +95,7 @@ export function RecentInspectionsTable({ inspections }: RecentInspectionsTablePr
                         </span>
                       </div>
                     ) : (
-                      <span className="font-mono text-[11px] text-surface-400">Station-01</span>
+                      <span className="font-mono text-[11px] text-surface-400">System</span>
                     )}
                   </td>
                   <td className="py-2.5 px-3 font-mono text-[11px] text-surface-600">
@@ -119,11 +112,6 @@ export function RecentInspectionsTable({ inspections }: RecentInspectionsTablePr
                     ) : (
                       <span className="font-medium text-emerald-600">0 defects</span>
                     )}
-                  </td>
-                  <td className="py-2.5 px-3">
-                    <span className="font-mono text-[10px] uppercase text-surface-500">
-                      {item.review_status}
-                    </span>
                   </td>
                   <td className="py-2.5 px-3 text-right">
                     <button

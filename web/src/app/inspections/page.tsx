@@ -35,13 +35,11 @@ interface GroupedPCBItem {
   primary_id: string;
   sub_count: number;
   latest_captured_at: string;
-  station_id?: string;
   operator_email?: string;
   operator_role?: string;
   model: string;
   overall_status: "PASS" | "FAIL";
   total_defects: number;
-  review_status: string;
   sub_inspections: InspectionListItem[];
 }
 
@@ -68,7 +66,6 @@ export default function InspectionsPage() {
   const [model, setModel] = useState<string>("");
   const [defectClass, setDefectClass] = useState<string>("");
   const [search, setSearch] = useState<string>("");
-  const [stationId, setStationId] = useState<string>("");
   const [pcbIdFilter, setPcbIdFilter] = useState<string>("");
   const [limit, setLimit] = useState<number>(50);
   const [offset, setOffset] = useState<number>(0);
@@ -93,7 +90,7 @@ export default function InspectionsPage() {
       );
       const latest = sortedByTime[0];
 
-      const anyFail = subItems.some((i) => (i.final_status || i.status) === "FAIL");
+      const anyFail = subItems.some((i) => i.status === "FAIL");
       const totalDefects = subItems.reduce((sum, curr) => sum + (curr.defect_count || 0), 0);
       const pcbId = key.startsWith("pcb:") ? key.slice(4) : undefined;
 
@@ -103,13 +100,11 @@ export default function InspectionsPage() {
         primary_id: latest.id,
         sub_count: subItems.length,
         latest_captured_at: latest.captured_at,
-        station_id: latest.station_id,
         operator_email: latest.operator_email,
         operator_role: latest.operator_role,
         model: latest.model,
         overall_status: anyFail ? "FAIL" : "PASS",
         total_defects: totalDefects,
-        review_status: latest.review_status,
         sub_inspections: subItems,
       });
     });
@@ -129,7 +124,6 @@ export default function InspectionsPage() {
         status: status || undefined,
         model: model || undefined,
         defect_class: defectClass || undefined,
-        station_id: stationId || undefined,
         pcb_id: pcbIdFilter.trim() || undefined,
         search: search.trim() || undefined,
         current_user_role: role || undefined,
@@ -147,7 +141,7 @@ export default function InspectionsPage() {
 
   useEffect(() => {
     fetchInspections();
-  }, [status, model, defectClass, stationId, pcbIdFilter, limit, offset, role]);
+  }, [status, model, defectClass, pcbIdFilter, limit, offset, role]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,7 +153,6 @@ export default function InspectionsPage() {
     setStatus("");
     setModel("");
     setDefectClass("");
-    setStationId("");
     setPcbIdFilter("");
     setSearch("");
     setOffset(0);
@@ -185,19 +178,17 @@ export default function InspectionsPage() {
 
   const exportCurrentCsv = async () => {
     if (items.length === 0) return;
-    const headers = ["Inspection ID", "PCB ID", "Sub-Image #", "Captured At", "Station", "Operator", "Role", "Model", "Status", "Defects", "Review Status"];
+    const headers = ["Inspection ID", "PCB ID", "Sub-Image #", "Captured At", "Operator", "Role", "Model", "Status", "Defects"];
     const rows = items.map((i) => [
       i.id,
       i.pcb_id || "Unassigned",
       i.image_index ?? 1,
       i.captured_at,
-      i.station_id || "STATION-01",
       i.operator_email || "System",
       i.operator_role || "ENGINEER",
       i.model,
       i.status,
       i.defect_count,
-      i.review_status,
     ]);
     const csvContent =
       [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
@@ -268,7 +259,7 @@ export default function InspectionsPage() {
               <Search className="absolute left-3.5 top-3 w-4 h-4 text-[#A0AEC0]" />
               <input
                 type="text"
-                placeholder="Search by PCB ID, Inspection ID, station, or model..."
+                placeholder="Search by PCB ID, Inspection ID, or model..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 autoComplete="off"
@@ -400,7 +391,6 @@ export default function InspectionsPage() {
                       <th className="py-3.5 px-4 font-bold">PCB Unique ID</th>
                       <th className="py-3.5 px-4 font-bold">Images</th>
                       <th className="py-3.5 px-4 font-bold">Captured At</th>
-                      <th className="py-3.5 px-4 font-bold">Station</th>
                       <th className="py-3.5 px-4 font-bold">Operator</th>
                       <th className="py-3.5 px-4 font-bold">AI Model</th>
                       <th className="py-3.5 px-4 font-bold">Overall Disposition</th>
@@ -437,11 +427,6 @@ export default function InspectionsPage() {
                             <div className="text-[10px] text-[#A0AEC0] font-semibold">{formatTimeAgo(group.latest_captured_at)}</div>
                           </td>
                           <td className="py-3.5 px-4">
-                            <span className="text-xs font-bold text-[#2D3748] px-2 py-0.5 rounded-[8px] bg-gray-50 border border-gray-200/70">
-                              {group.station_id || "STATION-01"}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4">
                             {group.operator_email ? (
                               <div className="flex flex-col">
                                 <span className="text-xs text-[#2D3748] font-bold truncate max-w-[130px]" title={group.operator_email}>
@@ -452,7 +437,7 @@ export default function InspectionsPage() {
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-xs text-[#A0AEC0]">Station-01</span>
+                              <span className="text-xs text-[#A0AEC0]">System</span>
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-xs font-bold text-[#2D3748]">

@@ -10,12 +10,16 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QPushButton, QSizePolicy, QSlider, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget, QFrame, QMessageBox)
 
-from core import store
 from core.detector import list_models
-from core.draw import draw_detections
+from application.inspect_frame import InspectFrame
+from application.save_inspection import SaveInspection
+from application.sync_pending import SyncPendingInspections
+from adapters.sqlite_inspection_repository import SQLiteInspectionRepository
+from adapters.supabase_sync_gateway import SupabaseSyncGateway
+from ui.presenters.inspection_presenter import InspectionPresenter
+from ui.workers.sync_worker import SyncWorker
 from core.sources import (FolderSource, WifiCameraSource, read_image,
                           stream_source_label, validate_stream_url)
-from core.sync import sync_pending
 from core.models_sync import sync_models
 from core.compare import compare_all
 from core.auth import check_role_permission, clear_active_session, get_active_session
@@ -56,8 +60,8 @@ class ImageView(QLabel):
 
 
 class LiveWorker(QThread):
-    """Streams live frames from a Wi-Fi camera off the UI thread."""
-    frame_ready = Signal(object)
+    """Capture frames off the UI thread and coalesce UI notifications."""
+    frame_ready = Signal()
     status_changed = Signal(str)
     failed = Signal(str)
 
@@ -66,6 +70,19 @@ class LiveWorker(QThread):
         self.stream_url = stream_url
         self._running = True
         self.source = None
+        self._frame_lock = threading.Lock()
+        self._latest_frame = None
+        self._latest_frame_at = 0.0
+        self._notification_pending = False
+        self._last_emit_at = 0.0
+        self._ui_fps_limit = 30.0
+
+    def take_latest_frame(self):
+        with self._frame_lock:
+            frame = self._latest_frame
+            frame_at = self._latest_frame_at
+            self._notification_pending = False
+        return frame, frame_at
 
     def run(self):
         try:
@@ -102,7 +119,20 @@ class LiveWorker(QThread):
 
                 consecutive_failures = 0
                 if self._running and not self.isInterruptionRequested():
-                    self.frame_ready.emit(frame)
+                    now = time.monotonic()
+                    with self._frame_lock:
+                        self._latest_frame = frame
+                        self._latest_frame_at = now
+                        interval = 1.0 / self._ui_fps_limit
+                        if (not self._notification_pending and
+                                now - self._last_emit_at >= interval):
+                            self._notification_pending = True
+                            self._last_emit_at = now
+                            notify_ui = True
+                        else:
+                            notify_ui = False
+                    if notify_ui:
+                        self.frame_ready.emit()
         except Exception as e:
             if self._running and not self.isInterruptionRequested():
                 self.failed.emit(f"Wi-Fi camera error: {e}")
@@ -194,6 +224,15 @@ class MainWindow(QMainWindow):
         self.worker = None
         self._retiring_workers = set()
         self._latest_live_frame = None
+        self.inspection_presenter = InspectionPresenter(InspectFrame(), self)
+        self.inspection_presenter.completed.connect(self.on_inspection_complete)
+        self.inspection_presenter.failed.connect(self.on_inspection_failed)
+        self.inspection_presenter.started.connect(lambda: self.statusBar().showMessage("Inspecting image…"))
+        self.inspection_repository = SQLiteInspectionRepository()
+        self.save_inspection = SaveInspection(self.inspection_repository)
+        self.sync_inspections = SyncPendingInspections(SupabaseSyncGateway())
+        self.sync_worker = None
+        self._sync_context = None
         self.live_source_label = "live"
         self._settings = QSettings("PCB-Vision", "InspectionStation")
         self.current = None       # (frame, name)
@@ -585,10 +624,6 @@ class MainWindow(QMainWindow):
             return
         captured = self._latest_live_frame.copy()
         self.run_on(captured, self.live_source_label, update_input=False)
-        if self.chk_auto.isChecked() and self.last:
-            _, _, result, _ = self.last
-            if result.detections:
-                self.save_current()
 
     def on_live_failed(self, msg):
         if not self.worker or self.sender() is not self.worker:
@@ -638,20 +673,11 @@ class MainWindow(QMainWindow):
             return
         self.current = (frame, name)
         self.btn_compare.setEnabled(True)
-        with self.model_lock:
-            result = self.detector.predict(frame, self.conf_value())
-        self.display(frame, result, name, update_input=update_input)
+        self.inspection_presenter.inspect(
+            self.detector, frame, name, self.conf_value(), update_input
+        )
 
-    def on_live_frame(self, frame):
-        if not self.worker or self.sender() is not self.worker:
-            return
-        self._latest_live_frame = frame
-        self.view_in.set_image(frame)
-        if not self.btn_capture.isEnabled():
-            self.btn_capture.setEnabled(True)
-
-    def display(self, frame, result, name, update_input=True):
-        annotated = draw_detections(frame, result.detections)
+    def on_inspection_complete(self, frame, annotated, result, name, update_input):
         self.last = (frame, annotated, result, name)
         if update_input:
             self.view_in.set_image(frame)
@@ -661,10 +687,38 @@ class MainWindow(QMainWindow):
         self.status.setStyleSheet(f"font-size: 18px; font-weight: bold; color: {color};")
         self.info.setText(f"{name}   |   {result.model}   |   {result.ms:.0f} ms")
         self.table.setRowCount(len(result.detections))
-        for i, d in enumerate(result.detections):
-            vals = [d.cls, f"{d.conf:.2f}", d.severity, ", ".join(str(int(v)) for v in d.box)]
-            for j, v in enumerate(vals):
-                self.table.setItem(i, j, QTableWidgetItem(v))
+        for i, detection in enumerate(result.detections):
+            values = [detection.cls, f"{detection.conf:.2f}", detection.severity,
+                      ", ".join(str(int(v)) for v in detection.box)]
+            for j, value in enumerate(values):
+                self.table.setItem(i, j, QTableWidgetItem(value))
+        self.statusBar().showMessage("Inspection complete")
+        if self.chk_auto.isChecked() and result.detections:
+            self.save_current()
+
+    def on_inspection_failed(self, message):
+        self.statusBar().showMessage(f"Inspection failed: {message}")
+
+    def on_live_frame(self):
+        if not self.worker or self.sender() is not self.worker:
+            return
+        frame, frame_at = self.worker.take_latest_frame()
+        if frame is None:
+            return
+        self._latest_live_frame = frame
+        # Keep the full-resolution frame for capture, but avoid converting and
+        # painting a multi-megapixel image on every preview update.
+        preview = frame
+        max_width, max_height = 1280, 720
+        height, width = frame.shape[:2]
+        scale = min(max_width / width, max_height / height, 1.0)
+        if scale < 1.0:
+            preview = cv2.resize(frame, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
+        self.view_in.set_image(preview)
+        age_ms = max(0.0, (time.monotonic() - frame_at) * 1000)
+        self.statusBar().showMessage(f"Live preview · frame age {age_ms:.0f} ms · 30 FPS cap")
+        if not self.btn_capture.isEnabled():
+            self.btn_capture.setEnabled(True)
 
     # ---- history and sync ----
     def save_current(self):
@@ -710,40 +764,73 @@ class MainWindow(QMainWindow):
         operator_role = self.current_user.get("role", "engineer")
 
         # 1. Save locally with operator attribution
-        rid = store.save(frame, annotated, result, name,
-                         operator_email=operator_email,
-                         operator_role=operator_role,
-                         pcb_id=pcb_id,
-                         image_index=image_index)
-
-        # 2. Push immediately to Supabase Cloud Database + Storage
-        sent, failed, msg, details = sync_pending()
-        total, unsynced = store.count()
-
-        cloud_id = details[0].get("id") if details else None
-        synced_flag = sent > 0
-
-        # 3. Show Industrial Confirmation Popup Dialog
-        show_sync_confirmation(
-            parent=self,
-            local_id=rid,
-            cloud_id=cloud_id,
-            source=name,
-            model=result.model,
-            status=result.status,
-            defects_count=len(result.detections),
-            operator_email=operator_email,
-            operator_role=operator_role,
-            synced=synced_flag,
-            msg=msg,
+        rid = self.save_inspection.execute(
+            frame, annotated, result, name, operator_email, operator_role, pcb_id, image_index
         )
+        self._sync_context = {
+            "kind": "save", "local_id": rid, "source": name, "result": result,
+            "operator_email": operator_email, "operator_role": operator_role,
+            "pcb_id": pcb_id, "image_index": image_index,
+        }
+        self.start_sync_worker()
+        self.statusBar().showMessage(f"Inspection #{rid} saved locally; syncing in background…")
 
-        if synced_flag:
-            self.statusBar().showMessage(f"✓ PCB {pcb_id} Image #{image_index} saved & synced to Supabase ({total} total)")
-        elif unsynced > 0:
-            self.statusBar().showMessage(f"PCB {pcb_id} Image #{image_index} saved locally ({total} total, {unsynced} queued)")
+    def start_sync_worker(self):
+        if self.sync_worker and self.sync_worker.isRunning():
+            self.statusBar().showMessage("A cloud sync is already running; the local inspection is safely queued.")
+            return False
+        self.sync_worker = SyncWorker(self.sync_inspections)
+        self.sync_worker.completed.connect(self.on_sync_completed)
+        self.sync_worker.failed.connect(self.on_sync_failed)
+        self.sync_worker.start()
+        return True
+
+    def on_sync_completed(self, outcome):
+        sent, failed, msg, details = outcome
+        context = self._sync_context
+        self._sync_context = None
+        if context and context.get("kind") == "save":
+            total, unsynced = self.inspection_repository.count()
+            local_id = context["local_id"]
+            synced_row = next((row for row in details if row.get("local_id") == local_id), None)
+            show_sync_confirmation(
+                parent=self, local_id=local_id,
+                cloud_id=synced_row.get("id") if synced_row else None,
+                source=context["source"], model=context["result"].model,
+                status=context["result"].status,
+                defects_count=len(context["result"].detections),
+                operator_email=context["operator_email"],
+                operator_role=context["operator_role"], synced=bool(synced_row), msg=msg,
+            )
+            if synced_row:
+                self.statusBar().showMessage(f"✓ PCB {context['pcb_id']} Image #{context['image_index']} synced ({total} total)")
+            else:
+                self.statusBar().showMessage(f"PCB {context['pcb_id']} Image #{context['image_index']} saved locally ({unsynced} queued)")
+            return
+        if sent > 0:
+            QMessageBox.information(self, "Database Sync Completed", f"Successfully synchronized {sent} inspection(s).")
+        elif failed > 0:
+            QMessageBox.warning(self, "Database Sync Warning", f"Sync completed with issues: {sent} sent, {failed} failed.\n{msg}")
         else:
-            self.statusBar().showMessage(f"PCB {pcb_id} Image #{image_index} saved (#{rid})")
+            QMessageBox.information(self, "Database Synchronized", "All local inspection runs are already synchronized.")
+        self.statusBar().showMessage(f"Sync: {sent} sent, {failed} failed ({msg})")
+
+    def on_sync_failed(self, message):
+        context = self._sync_context
+        self._sync_context = None
+        if context and context.get("kind") == "save":
+            total, unsynced = self.inspection_repository.count()
+            show_sync_confirmation(
+                parent=self, local_id=context["local_id"], cloud_id=None,
+                source=context["source"], model=context["result"].model,
+                status=context["result"].status,
+                defects_count=len(context["result"].detections),
+                operator_email=context["operator_email"],
+                operator_role=context["operator_role"], synced=False, msg=message,
+            )
+            self.statusBar().showMessage(f"Saved locally ({total} total, {unsynced} queued); cloud sync failed.")
+        else:
+            QMessageBox.warning(self, "Database Sync Error", message)
 
     def sync(self):
         role = self.current_user.get("role", "viewer")
@@ -756,28 +843,9 @@ class MainWindow(QMainWindow):
             )
             return
 
-        sent, failed, msg, details = sync_pending()
-        if sent > 0:
-            QMessageBox.information(
-                self,
-                "Database Sync Completed",
-                f"✓ Successfully synchronized {sent} pending inspection(s) to Supabase Cloud Database.\n"
-                f"Destination: Supabase PostgreSQL & Storage ('pcb-vision').\n"
-                f"Operator: {self.current_user.get('email')} ({self.current_user.get('role', '').upper()})"
-            )
-        elif failed > 0:
-            QMessageBox.warning(
-                self,
-                "Database Sync Warning",
-                f"Sync completed with issues: {sent} sent, {failed} failed.\nMessage: {msg}"
-            )
-        else:
-            QMessageBox.information(
-                self,
-                "Database Synchronized",
-                "All local inspection runs are already synchronized with Supabase Database."
-            )
-        self.statusBar().showMessage(f"Sync: {sent} sent, {failed} failed ({msg})")
+        self._sync_context = {"kind": "manual"}
+        self.start_sync_worker()
+        self.statusBar().showMessage("Syncing pending inspections in background…")
 
     def sync_models(self):
         role = self.current_user.get("role", "viewer")

@@ -4,10 +4,6 @@ export type InspectionStatus = "PASS" | "FAIL";
 
 export type Severity = "Minor" | "Moderate" | "Critical";
 
-export type ReviewStatus = "UNREVIEWED" | "PENDING" | "CONFIRMED" | "OVERRIDDEN";
-
-export type ReviewDecision = "CONFIRM" | "OVERRIDE_PASS" | "OVERRIDE_FAIL";
-
 export interface User {
   id: string;
   email: string;
@@ -28,19 +24,6 @@ export interface Defect {
   box_y2: number;
 }
 
-export interface Review {
-  id: string;
-  inspection_id: string;
-  automated_result: InspectionStatus;
-  review_decision: string;
-  final_result: InspectionStatus;
-  reviewer_id?: string;
-  reviewer_email: string;
-  justification: string;
-  notes?: string;
-  created_at: string;
-}
-
 export interface InspectionListItem {
   id: string;
   captured_at: string;
@@ -50,12 +33,8 @@ export interface InspectionListItem {
   image_url: string;
   annotated_url?: string;
   source?: string;
-  station_id?: string;
-  review_status: ReviewStatus | string;
-  final_status?: InspectionStatus;
   operator_email?: string;
   operator_role?: string;
-  reviewer_email?: string;
   pcb_id?: string;
   image_index?: number;
 }
@@ -68,19 +47,13 @@ export interface InspectionDetail {
   status: InspectionStatus;
   image_url: string;
   annotated_url: string;
-  station_id?: string;
   local_id?: number;
-  review_status: ReviewStatus | string;
-  final_status?: InspectionStatus;
-  reviewed_by?: string;
-  reviewed_at?: string;
   created_at: string;
   operator_email?: string;
   operator_role?: string;
   pcb_id?: string;
   image_index?: number;
   defects: Defect[];
-  reviews?: Review[];
 }
 
 export interface TrendItem {
@@ -96,7 +69,6 @@ export interface Stats {
   yield_rate: number;
   total_defects: number;
   critical_defects: number;
-  pending_reviews: number;
   active_alerts: number;
   defects_by_class: Record<string, number>;
   defects_by_severity: Record<string, number>;

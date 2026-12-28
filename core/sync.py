@@ -73,7 +73,6 @@ def sync_pending():
     supabase_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
     supabase_key = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
     bucket = os.environ.get("SUPABASE_BUCKET", "pcb-vision")
-    station_id = os.environ.get("PCB_STATION_ID", "STATION-01")
 
     # If Supabase credentials are available, sync directly to Supabase (Zero backend needed!)
     if supabase_url and supabase_key and not supabase_url.startswith("https://xxxx"):
@@ -127,7 +126,6 @@ def sync_pending():
                 now_str = datetime.now(timezone.utc).isoformat()
                 insp_payload = {
                     "id": insp_id,
-                    "station_id": station_id,
                     "local_id": row_id,
                     "captured_at": ts,
                     "source": source,
@@ -135,8 +133,6 @@ def sync_pending():
                     "annotated_url": ann_url,
                     "model": model_name,
                     "status": status,
-                    "review_status": "UNREVIEWED",
-                    "final_status": status,
                     "created_at": now_str,
                     "operator_email": operator_email,
                     "operator_role": operator_role,
@@ -154,7 +150,7 @@ def sync_pending():
                 if r_insp.status_code not in (200, 201):
                     # Check if duplicate local_id already exists (idempotency)
                     r_get = requests.get(
-                        f"{supabase_url}/rest/v1/inspections?station_id=eq.{station_id}&local_id=eq.{row_id}",
+                        f"{supabase_url}/rest/v1/inspections?local_id=eq.{row_id}",
                         headers=headers,
                         timeout=10,
                     )
@@ -214,7 +210,7 @@ def sync_pending():
                         json={
                             "id": str(uuid.uuid4()),
                             "category": "Defect Alert",
-                            "title": f"PCB Defect Detected ({station_id})",
+                            "title": "PCB Defect Detected",
                             "message": f"Found {defect_count} defect(s) on board image {source}{op_tag}",
                             "severity": "Critical" if any(d.get("class") in ("open", "short") for d in detections) else "Moderate",
                             "inspection_id": cloud_insp_id,
@@ -239,7 +235,6 @@ def sync_pending():
                         send_defect_email_alert(
                             inspection_id=str(cloud_insp_id),
                             pcb_id=source,
-                            station_id=station_id,
                             model=model_name,
                             status=status,
                             defect_count=defect_count,
@@ -289,7 +284,7 @@ def sync_pending():
                     headers=headers,
                     timeout=15,
                     data={"captured_at": ts, "source": source, "result": result_json,
-                          "station_id": station_id, "local_id": str(row_id),
+                          "local_id": str(row_id),
                           "operator_email": operator_email, "operator_role": operator_role},
                     files={"image": f, "annotated": g},
                 )

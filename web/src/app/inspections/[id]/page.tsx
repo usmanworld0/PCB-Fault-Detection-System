@@ -59,8 +59,7 @@ export default function InspectionDetailPage() {
       const res = await triggerDefectEmailAlert({
         id: inspection.id,
         pcb_id: inspection.pcb_id,
-        station_id: inspection.station_id,
-        status: inspection.final_status || inspection.status,
+        status: inspection.status,
         operator_email: inspection.operator_email,
         model: inspection.model,
         defects: inspection.defects.map((d) => ({
@@ -129,7 +128,7 @@ export default function InspectionDetailPage() {
   }, [id]);
 
   const isDefective = inspection && (
-    (inspection.final_status || inspection.status) === "FAIL" ||
+    inspection.status === "FAIL" ||
     (inspection.defects && inspection.defects.length > 0)
   );
 
@@ -152,7 +151,7 @@ export default function InspectionDetailPage() {
                   Inspection Workstation
                 </h1>
                 {inspection && (
-                  <StatusBadge status={inspection.final_status || inspection.status} />
+                  <StatusBadge status={inspection.status} />
                 )}
               </div>
               <p className="text-xs font-semibold text-[#A0AEC0] mt-0.5">UID: {id}</p>
@@ -224,8 +223,6 @@ export default function InspectionDetailPage() {
                 </div>
               </div>
               <div className="p-3.5 rounded-[12px] border border-gray-200/70 bg-white shadow-[0px_3.5px_5.5px_rgba(0,0,0,0.02)]">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#A0AEC0]">Station ID</div>
-                <div className="mt-1 text-xs font-bold text-[#2D3748]">{inspection.station_id || "STATION-01"}</div>
               </div>
               <div className="p-3.5 rounded-[12px] border border-gray-200/70 bg-white shadow-[0px_3.5px_5.5px_rgba(0,0,0,0.02)]">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#A0AEC0]">Operator</div>
@@ -259,8 +256,6 @@ export default function InspectionDetailPage() {
                 </div>
               </div>
               <div className="p-3.5 rounded-[12px] border border-gray-200/70 bg-white shadow-[0px_3.5px_5.5px_rgba(0,0,0,0.02)]">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#A0AEC0]">Review State</div>
-                <div className="mt-1 text-xs font-bold uppercase text-[#2D3748]">{inspection.review_status}</div>
               </div>
             </div>
 
@@ -280,9 +275,9 @@ export default function InspectionDetailPage() {
                   {subInspections.length > 0 && (
                     <div className="flex items-center gap-2 text-xs">
                       <span className="text-xs text-[#A0AEC0] font-semibold">Board Overview:</span>
-                      {subInspections.some((s) => (s.final_status || s.status) === "FAIL") ? (
+                      {subInspections.some((s) => s.status === "FAIL") ? (
                         <span className="text-[10px] font-bold uppercase tracking-wider text-[#E53E3E] bg-[#FFF5F5] px-2.5 py-0.5 rounded-[8px]">
-                          OVERALL FAIL ({subInspections.filter(s => (s.final_status || s.status) === "FAIL").length} of {subInspections.length} sub-images defective)
+                          OVERALL FAIL ({subInspections.filter(s => s.status === "FAIL").length} of {subInspections.length} sub-images defective)
                         </span>
                       ) : (
                         <span className="text-[10px] font-bold uppercase tracking-wider text-[#319795] bg-[#E6FFFA] px-2.5 py-0.5 rounded-[8px]">
@@ -311,7 +306,7 @@ export default function InspectionDetailPage() {
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pt-1">
                     {subInspections.map((sub) => {
                       const isCurrent = sub.id === inspection.id;
-                      const isFail = (sub.final_status || sub.status) === "FAIL";
+                      const isFail = sub.status === "FAIL";
                       return (
                         <button
                           key={sub.id}
@@ -335,7 +330,7 @@ export default function InspectionDetailPage() {
                             </div>
                             <div className="absolute top-1 right-1">
                               <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded-[4px] text-white ${isFail ? "bg-[#E53E3E]" : "bg-[#319795]"}`}>
-                                {sub.final_status || sub.status}
+                                {sub.status}
                               </span>
                             </div>
                           </div>
@@ -439,7 +434,6 @@ export default function InspectionDetailPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2">
                 <div className="p-3.5 rounded-[12px] border border-gray-200/70 bg-[#F8F9FA]">
                   <div className="text-[10px] text-[#A0AEC0] uppercase font-bold tracking-wider">1. Station Capture</div>
-                  <div className="text-xs text-[#2D3748] font-bold mt-1">{inspection.station_id || "STATION-01"}</div>
                   <div className="text-[10px] text-[#319795] font-bold truncate mt-0.5">
                     {inspection.operator_email || "System"} ({inspection.operator_role || "ENGINEER"})
                   </div>
@@ -457,7 +451,7 @@ export default function InspectionDetailPage() {
                 </div>
                 <div className="p-3.5 rounded-[12px] border border-gray-200/70 bg-[#F8F9FA]">
                   <div className="text-[10px] text-[#A0AEC0] uppercase font-bold tracking-wider">4. Final Disposition</div>
-                  <div className="text-xs text-[#2D3748] font-bold mt-1 uppercase">{inspection.final_status || inspection.status}</div>
+                  <div className="text-xs text-[#2D3748] font-bold mt-1 uppercase">{inspection.status}</div>
                   <div className="text-[10px] text-[#A0AEC0] font-semibold mt-0.5">{inspection.status === "PASS" ? "Automated Pass" : "Defect Detected"}</div>
                 </div>
               </div>
