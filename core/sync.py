@@ -71,7 +71,12 @@ def sync_pending():
     Returns (sent, failed, message, details).
     """
     supabase_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-    supabase_key = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
+    supabase_key = (
+        os.environ.get("SUPABASE_SERVICE_KEY")
+        or os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+        or os.environ.get("SUPABASE_ANON_KEY")
+        or os.environ.get("NEXT_PUBLIC_SUPABASE_ANON_KEY", "")
+    )
     bucket = os.environ.get("SUPABASE_BUCKET", "pcb-vision")
 
     # If Supabase credentials are available, sync directly to Supabase (Zero backend needed!)
@@ -133,6 +138,8 @@ def sync_pending():
                     "annotated_url": ann_url,
                     "model": model_name,
                     "status": status,
+                    "review_status": "UNREVIEWED",
+                    "final_status": status,
                     "created_at": now_str,
                     "operator_email": operator_email,
                     "operator_role": operator_role,
@@ -267,7 +274,7 @@ def sync_pending():
     # Fallback to local REST API if PCB_API_URL is configured
     api = os.environ.get("PCB_API_URL", "").rstrip("/")
     if not api:
-        return 0, 0, "Neither Supabase credentials nor PCB_API_URL configured.", []
+        return 0, 0, "Cloud sync is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_KEY (recommended), or configure PCB_API_URL.", []
 
     token = os.environ.get("PCB_API_TOKEN")
     headers = {"Authorization": f"Bearer {token}"} if token else {}

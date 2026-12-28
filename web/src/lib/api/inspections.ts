@@ -112,7 +112,7 @@ export async function getInspections(params: InspectionListParams = {}): Promise
       items: filteredItems,
       total: count ?? filteredItems.length,
     };
-  } catch (err) {
+  } catch (supabaseError) {
     try {
       const searchParams = new URLSearchParams();
       if (params.status) searchParams.set("status", params.status);
@@ -122,8 +122,10 @@ export async function getInspections(params: InspectionListParams = {}): Promise
       if (params.offset !== undefined) searchParams.set("offset", params.offset.toString());
       const q = searchParams.toString();
       return await apiFetch<InspectionListApiResponse>(`/inspections${q ? `?${q}` : ""}`);
-    } catch {
-      return { items: [], total: 0 };
+    } catch (apiError) {
+      const message = apiError instanceof Error ? apiError.message : "Inspection API request failed.";
+      const supabaseMessage = supabaseError instanceof Error ? supabaseError.message : "Supabase query failed.";
+      throw new Error(`${message} (Supabase: ${supabaseMessage})`);
     }
   }
 }
