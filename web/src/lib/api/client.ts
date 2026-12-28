@@ -58,10 +58,17 @@ export function clearStoredAuth(): void {
   setCachedUser(null);
 }
 
-export async function sameOriginApiFetch<T>(endpoint: string): Promise<T> {
+export async function sameOriginApiFetch<T>(endpoint: string, _retried = false): Promise<T> {
   let token = getStoredToken();
   if (!token || isJwtExpiringSoon(token)) {
     token = await refreshAccessToken();
+  }
+  if (!token) {
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      clearStoredAuth();
+      window.location.href = "/login?expired=1";
+    }
+    throw new ApiError("Session expired. Please sign in again.", 401);
   }
   const response = await fetch(endpoint, {
     method: "POST",
@@ -69,6 +76,19 @@ export async function sameOriginApiFetch<T>(endpoint: string): Promise<T> {
     body: JSON.stringify({ session_token: token }),
     cache: "no-store",
   });
+  if (response.status === 401) {
+    if (!_retried) {
+      const refreshed = await refreshAccessToken(true);
+      if (refreshed && refreshed !== token) {
+        return sameOriginApiFetch<T>(endpoint, true);
+      }
+    }
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      clearStoredAuth();
+      window.location.href = "/login?expired=1";
+    }
+    throw new ApiError("Session expired. Please sign in again.", 401);
+  }
   let body: any;
   try {
     body = await response.json();
@@ -103,22 +123,24 @@ let refreshPromise: Promise<string | null> | null = null;
  * Attempts to obtain a fresh access token from Supabase's persisted session/refresh token.
  * Deduplicates concurrent refresh calls across parallel requests.
  */
-export async function refreshAccessToken(): Promise<string | null> {
+export async function refreshAccessToken(forceRefresh = false): Promise<string | null> {
   if (typeof window === "undefined") return null;
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {
     try {
       const supabase = getSupabase();
-      const { data: sessionData } = await supabase.auth.getSession();
-      const current = sessionData?.session;
+      if (!forceRefresh) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const current = sessionData?.session;
 
-      if (
-        current?.access_token &&
-        (!current.expires_at || current.expires_at * 1000 > Date.now() + 60_000)
-      ) {
-        setStoredToken(current.access_token);
-        return current.access_token;
+        if (
+          current?.access_token &&
+          (!current.expires_at || current.expires_at * 1000 > Date.now() + 60_000)
+        ) {
+          setStoredToken(current.access_token);
+          return current.access_token;
+        }
       }
 
       const { data: refreshed } = await supabase.auth.refreshSession();
