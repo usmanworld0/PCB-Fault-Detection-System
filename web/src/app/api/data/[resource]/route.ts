@@ -6,11 +6,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const resource = request.nextUrl.pathname.split("/").pop();
-  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const bearer = request.headers.get("x-session-token");
   if (!bearer) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-
-  const serviceKey = process.env.SUPABASE_SERVICE_KEY;
-  if (!serviceKey) {
+  if (!process.env.SUPABASE_SERVICE_KEY) {
     return NextResponse.json({ error: "SUPABASE_SERVICE_KEY is not configured on the web server." }, { status: 503 });
   }
 
@@ -21,7 +19,6 @@ export async function GET(request: NextRequest) {
     if (authError || !authUser?.email) {
       return NextResponse.json({ error: "Session expired. Sign in again." }, { status: 401 });
     }
-
     const email = authUser.email.toLowerCase();
     const { data: profile } = await supabase.from("users").select("role, is_active").eq("id", authUser.id).maybeSingle();
     if (profile?.is_active === false) return NextResponse.json({ error: "Account is inactive." }, { status: 403 });

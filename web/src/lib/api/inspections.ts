@@ -123,6 +123,7 @@ export async function getInspections(params: InspectionListParams = {}): Promise
       if (params.pcb_id) searchParams.set("pcb_id", params.pcb_id);
       if (params.defect_class) searchParams.set("defect_class", params.defect_class);
       if (params.operator_email) searchParams.set("operator_email", params.operator_email);
+      if (isInspector && !isAdmin && userEmail) searchParams.set("operator_email", userEmail);
       if (params.limit !== undefined) searchParams.set("limit", params.limit.toString());
       if (params.offset !== undefined) searchParams.set("offset", params.offset.toString());
       const q = searchParams.toString();

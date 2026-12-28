@@ -90,9 +90,11 @@ export async function getReports(userContext?: { email?: string; role?: string }
     if (error) throw error;
     serverReports = (data || []) as Report[];
   } catch (err: any) {
-    // Fallback to an authenticated same-origin route backed by server Supabase credentials.
+    // Fallback to an authenticated same-origin route using server Supabase credentials.
     try {
-      serverReports = await sameOriginApiFetch<Report[]>("/api/data/reports");
+      const query = new URLSearchParams();
+      if (!isAdmin && userEmail) query.set("user_email", userEmail);
+      serverReports = await sameOriginApiFetch<Report[]>(`/api/data/reports${query.size ? `?${query}` : ""}`);
     } catch (apiError: any) {
       if (_getLocalReports().length === 0) throw apiError;
     }

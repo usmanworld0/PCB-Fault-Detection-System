@@ -59,9 +59,9 @@ export function clearStoredAuth(): void {
 }
 
 export async function sameOriginApiFetch<T>(endpoint: string): Promise<T> {
-  const token = getStoredToken();
   const headers = new Headers();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const token = getStoredToken();
+  if (token) headers.set("x-session-token", token);
   const response = await fetch(endpoint, { headers, cache: "no-store" });
   let body: any;
   try {
