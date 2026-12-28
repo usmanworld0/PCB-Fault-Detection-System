@@ -31,7 +31,14 @@ async function handleData(request: NextRequest, bearer: string | null) {
     const { data: profile } = await supabase.from("users").select("role, is_active").eq("id", authUser.id).maybeSingle();
     if (profile?.is_active === false) return NextResponse.json({ error: "Account is inactive." }, { status: 403 });
     const role = profile?.role || authUser.app_metadata?.role || authUser.user_metadata?.role || "engineer";
-    const isAdmin = role === "admin";
+    const configuredAdminEmail = (
+      process.env.ADMIN_NOTIFICATION_EMAIL ||
+      process.env.NEXT_PUBLIC_ADMIN_EMAIL ||
+      "world.usman.business@gmail.com"
+    ).toLowerCase();
+    // Match the browser auth logic: the configured admin account remains an
+    // admin even when its public.users role is stale or missing.
+    const isAdmin = role === "admin" || email === configuredAdminEmail;
     const params = request.nextUrl.searchParams;
 
     if (resource === "inspections") {
