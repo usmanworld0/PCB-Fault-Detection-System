@@ -58,6 +58,23 @@ export function clearStoredAuth(): void {
   setCachedUser(null);
 }
 
+export async function sameOriginApiFetch<T>(endpoint: string): Promise<T> {
+  const token = getStoredToken();
+  const headers = new Headers();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(endpoint, { headers, cache: "no-store" });
+  let body: any;
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+  if (!response.ok) {
+    throw new ApiError(body.error || body.detail || `Request failed (${response.status}).`, response.status, body);
+  }
+  return body as T;
+}
+
 export function isJwtExpiringSoon(token: string, bufferMs = 60_000): boolean {
   try {
     const parts = token.split(".");

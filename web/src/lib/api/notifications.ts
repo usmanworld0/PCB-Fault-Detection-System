@@ -1,5 +1,5 @@
 import { getSupabase } from "@/lib/supabase";
-import { apiFetch } from "./client";
+import { apiFetch, sameOriginApiFetch } from "./client";
 import { NotificationListApiResponse } from "@/types/api";
 import { Notification } from "@/types/models";
 
@@ -20,16 +20,8 @@ export async function getNotifications(unreadOnly = false): Promise<Notification
       unread_count: unreadCount,
     };
   } catch {
-    try {
-      const query = unreadOnly ? "?unread_only=true" : "";
-      return await apiFetch<NotificationListApiResponse>(`/notifications${query}`);
-    } catch {
-      return {
-        items: [],
-        total: 0,
-        unread_count: 0,
-      };
-    }
+    const query = unreadOnly ? "?unread_only=true" : "";
+    return await sameOriginApiFetch<NotificationListApiResponse>(`/api/data/notifications${query}`);
   }
 }
 

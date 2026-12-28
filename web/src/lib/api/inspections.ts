@@ -1,6 +1,6 @@
 import { normalizeDefectClass } from "@/lib/constants/defects";
 import { getSupabase } from "@/lib/supabase";
-import { apiFetch } from "./client";
+import { apiFetch, sameOriginApiFetch } from "./client";
 import { getMe } from "./auth";
 import { InspectionListApiResponse, InspectionListParams } from "@/types/api";
 import { InspectionDetail, InspectionListItem, User } from "@/types/models";
@@ -118,10 +118,15 @@ export async function getInspections(params: InspectionListParams = {}): Promise
       if (params.status) searchParams.set("status", params.status);
       if (params.model) searchParams.set("model", params.model);
       if (params.search) searchParams.set("search", params.search);
+      if (params.date_from) searchParams.set("date_from", params.date_from);
+      if (params.date_to) searchParams.set("date_to", params.date_to);
+      if (params.pcb_id) searchParams.set("pcb_id", params.pcb_id);
+      if (params.defect_class) searchParams.set("defect_class", params.defect_class);
+      if (params.operator_email) searchParams.set("operator_email", params.operator_email);
       if (params.limit !== undefined) searchParams.set("limit", params.limit.toString());
       if (params.offset !== undefined) searchParams.set("offset", params.offset.toString());
       const q = searchParams.toString();
-      return await apiFetch<InspectionListApiResponse>(`/inspections${q ? `?${q}` : ""}`);
+      return await sameOriginApiFetch<InspectionListApiResponse>(`/api/data/inspections${q ? `?${q}` : ""}`);
     } catch (apiError) {
       const message = apiError instanceof Error ? apiError.message : "Inspection API request failed.";
       const supabaseMessage = supabaseError instanceof Error ? supabaseError.message : "Supabase query failed.";

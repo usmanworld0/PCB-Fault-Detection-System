@@ -1,6 +1,6 @@
 import { normalizeDefectClass } from "@/lib/constants/defects";
 import { getSupabase } from "../supabase";
-import { apiFetch } from "./client";
+import { apiFetch, sameOriginApiFetch } from "./client";
 import { getMe } from "./auth";
 import { ReportGeneratePayload } from "@/types/api";
 import { Report, User } from "@/types/models";
@@ -87,15 +87,14 @@ export async function getReports(userContext?: { email?: string; role?: string }
     }
 
     const { data, error } = await query.order("created_at", { ascending: false });
-    if (!error && data) {
-      serverReports = data as Report[];
-    }
+    if (error) throw error;
+    serverReports = (data || []) as Report[];
   } catch (err: any) {
-    // Fallback to backend reports endpoint
+    // Fallback to an authenticated same-origin route backed by server Supabase credentials.
     try {
-      serverReports = await apiFetch<Report[]>("/reports");
-    } catch {
-      serverReports = [];
+      serverReports = await sameOriginApiFetch<Report[]>("/api/data/reports");
+    } catch (apiError: any) {
+      if (_getLocalReports().length === 0) throw apiError;
     }
   }
 
