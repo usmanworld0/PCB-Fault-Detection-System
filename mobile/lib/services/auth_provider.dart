@@ -73,31 +73,46 @@ class AuthProvider extends ChangeNotifier {
         name: displayName.isEmpty ? 'User' : displayName,
         avatarUrl: avatarUrl,
       );
+      unawaited(_loadProfileAvatar(_currentUser!));
     }
     _isLoading = false;
     notifyListeners();
   }
 
+  Future<void> _loadProfileAvatar(UserProfile user) async {
+    try {
+      final row = await _client.from('users').select('avatar_url')
+          .eq('id', user.id).maybeSingle();
+      final avatar = row?['avatar_url'] as String?;
+      if (!identical(_currentUser, user) || avatar == null) return;
+      _setAvatar(user, avatar.isEmpty ? null : avatar);
+    } catch (error) {
+      debugPrint('Could not load the profile picture: $error');
+    }
+  }
+
   Future<void> updateAvatar(String? newAvatarUrl) async {
-    if (_currentUser == null) return;
+    final user = _currentUser;
+    if (user == null) throw StateError('Sign in to update your profile picture.');
+
+    // Profile images can be data URLs. Keeping them in Auth metadata makes
+    // every access token carry the image and exceed request header limits.
+    final row = await _client.from('users')
+        .update({'avatar_url': newAvatarUrl ?? ''})
+        .eq('id', user.id).select('id').maybeSingle();
+    if (row == null) throw StateError('Your profile picture could not be saved.');
+    if (_currentUser?.id == user.id) _setAvatar(_currentUser!, newAvatarUrl);
+  }
+
+  void _setAvatar(UserProfile user, String? avatarUrl) {
     _currentUser = UserProfile(
-      id: _currentUser!.id,
-      email: _currentUser!.email,
-      role: _currentUser!.role,
-      name: _currentUser!.name,
-      avatarUrl: newAvatarUrl,
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      name: user.name,
+      avatarUrl: avatarUrl,
     );
     notifyListeners();
-
-    try {
-      await _client.auth.updateUser(
-        UserAttributes(
-          data: {'avatar_url': newAvatarUrl},
-        ),
-      );
-    } catch (e) {
-      debugPrint('Failed to sync avatar with Supabase: $e');
-    }
   }
 
   Future<bool> login({required String email, required String password}) async {

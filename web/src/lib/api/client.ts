@@ -1,4 +1,5 @@
 import { getSupabase } from "@/lib/supabase";
+import { MAX_SUPABASE_ACCESS_TOKEN_LENGTH } from "@/lib/auth/tokenSize";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const TOKEN_STORAGE_KEY = "pcb_access_token";
@@ -137,6 +138,7 @@ export async function refreshAccessToken(forceRefresh = false): Promise<string |
       if (
         !forceRefresh &&
         current?.access_token &&
+        current.access_token.length <= MAX_SUPABASE_ACCESS_TOKEN_LENGTH &&
         (!current.expires_at || current.expires_at * 1000 > Date.now() + 60_000)
       ) {
         setStoredToken(current.access_token);

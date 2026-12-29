@@ -161,7 +161,7 @@ export async function getMe(): Promise<User> {
           .single();
         if (row) {
           if (row.role) role = row.role as UserRole;
-          if (row.avatar_url) avatarUrl = row.avatar_url;
+          if (row.avatar_url != null) avatarUrl = row.avatar_url;
         }
       } catch {
         // Ignored if table not accessible
@@ -177,7 +177,7 @@ export async function getMe(): Promise<User> {
       }
 
       // Check localStorage for offline/cached avatar
-      if (!avatarUrl && typeof window !== "undefined") {
+      if (avatarUrl == null && typeof window !== "undefined") {
         avatarUrl =
           localStorage.getItem(`pcb_avatar_${authUser.id}`) ||
           localStorage.getItem(`pcb_avatar_${normEmail}`) ||

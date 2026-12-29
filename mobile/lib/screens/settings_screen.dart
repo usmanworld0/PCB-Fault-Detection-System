@@ -10,6 +10,20 @@ import '../theme/app_theme.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  Future<bool> _saveAvatar(BuildContext context, AuthProvider auth, String? url) async {
+    try {
+      await auth.updateAvatar(url);
+      return true;
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save your profile picture.')),
+        );
+      }
+      return false;
+    }
+  }
+
   void _showUploadPfpDialog(BuildContext context, AuthProvider auth) {
     final textController = TextEditingController(text: auth.currentUser?.avatarUrl ?? '');
     String? previewUrl = auth.currentUser?.avatarUrl;
@@ -79,9 +93,10 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 final url = textController.text.trim();
-                auth.updateAvatar(url.isEmpty ? null : url);
+                final saved = await _saveAvatar(context, auth, url.isEmpty ? null : url);
+                if (!saved || !dialogCtx.mounted || !context.mounted) return;
                 Navigator.of(dialogCtx).pop();
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -250,8 +265,9 @@ class SettingsScreen extends StatelessWidget {
                       if (user?.avatarUrl != null && user!.avatarUrl!.isNotEmpty) ...[
                         const SizedBox(width: 10),
                         OutlinedButton(
-                          onPressed: () {
-                            auth.updateAvatar(null);
+                          onPressed: () async {
+                            final saved = await _saveAvatar(context, auth, null);
+                            if (!saved || !context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 backgroundColor: AppColors.textPrimary,

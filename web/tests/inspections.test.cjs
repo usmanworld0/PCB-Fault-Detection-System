@@ -140,6 +140,51 @@ test("temporary Auth failures preserve the session while invalid tokens return 4
   }
 });
 
+test("legacy oversized sessions are renewed before sending inspection requests", async (t) => {
+  const originalToken = "x".repeat(145_000);
+  const nextToken = "refreshed-session";
+  const store = new Map();
+  const localStorage = {
+    setItem: (key, value) => store.set(key, value),
+    removeItem: (key) => store.delete(key),
+  };
+  const originalWindow = globalThis.window;
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  globalThis.window = { location: { pathname: "/inspections" } };
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: localStorage });
+  t.after(() => {
+    globalThis.window = originalWindow;
+    if (originalStorage) Object.defineProperty(globalThis, "localStorage", originalStorage);
+    else delete globalThis.localStorage;
+  });
+  const refresh = t.mock.fn(async () => ({ data: { session: { access_token: nextToken } } }));
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.equal(JSON.parse(options.body).session_token, nextToken);
+    return Response.json({ items: [row], total: 1 });
+  });
+  const api = loadTs("src/lib/api/client.ts", {
+    "@/lib/supabase": { getSupabase: () => ({ auth: {
+      getSession: async () => ({ data: { session: { access_token: originalToken } } }),
+      refreshSession: refresh,
+    } }) },
+  });
+  const result = await api.sameOriginApiFetch("/api/data/inspections");
+  assert.equal(result.total, 1);
+  assert.equal(refresh.mock.callCount(), 1);
+});
+
+test("an oversized JWT returns a specific error before calling Supabase", async () => {
+  const route = loadTs("src/app/api/data/[resource]/route.ts", {
+    "@/lib/supabaseServer": { getSupabaseForToken: () => assert.fail("JWT must not reach Supabase") },
+  });
+  const response = await route.POST(new NextRequest("https://example.test/api/data/inspections", {
+    method: "POST", body: JSON.stringify({ session_token: "x".repeat(145_000) }),
+    headers: { "Content-Type": "application/json" },
+  }));
+  assert.equal(response.status, 431);
+  assert.match((await response.json()).error, /session is too large/i);
+});
+
 test("user-editable metadata cannot override an inactive profile", async () => {
   const route = loadTs("src/app/api/data/[resource]/route.ts", {
     "@/lib/supabaseServer": { getSupabaseForToken: () => ({

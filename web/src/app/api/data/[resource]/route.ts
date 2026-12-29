@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseForToken } from "@/lib/supabaseServer";
+import { MAX_SUPABASE_ACCESS_TOKEN_LENGTH } from "@/lib/auth/tokenSize";
 import { findInspection, InspectionQueryError, listInspections } from "@/lib/server/inspectionRepository";
 import { DEFECT_LABELS, normalizeDefectClass } from "@/lib/constants/defects";
 
@@ -8,6 +9,11 @@ export const dynamic = "force-dynamic";
 async function handleData(request: NextRequest, bearer: string | null) {
   const resource = request.nextUrl.pathname.split("/").pop();
   if (!bearer) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (bearer.length > MAX_SUPABASE_ACCESS_TOKEN_LENGTH) {
+    return NextResponse.json({
+      error: "Your Supabase session is too large to load records. Contact an administrator to check your account metadata.",
+    }, { status: 431 });
+  }
 
   try {
     const supabase = getSupabaseForToken(bearer);
