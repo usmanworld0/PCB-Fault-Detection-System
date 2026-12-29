@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -36,7 +36,7 @@ export default function InspectionDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = params?.id as string;
-  const { role } = useAuth();
+  const { role, isLoading: authLoading, isAuthenticated, user } = useAuth();
   const isAdmin = role === "admin";
 
   const [inspection, setInspection] = useState<InspectionDetail | null>(null);
@@ -44,6 +44,8 @@ export default function InspectionDetailPage() {
   const [loadingSub, setLoadingSub] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [subError, setSubError] = useState<string | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteMode, setDeleteMode] = useState<"single" | "pcb">("single");
@@ -98,34 +100,48 @@ export default function InspectionDetailPage() {
     }
   };
 
-  const fetchDetail = async () => {
+  const fetchDetail = useCallback(async () => {
+    if (!id || authLoading || !isAuthenticated) return;
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
     setLoading(true);
     setError(null);
+    setInspection(null);
+    setSubInspections([]);
+    setSubError(null);
+    setLoadingSub(false);
     try {
-      const data = await getInspectionDetail(id);
+      const data = await getInspectionDetail(id, controller.signal);
+      if (controller.signal.aborted) return;
       setInspection(data);
 
       if (data.pcb_id) {
         setLoadingSub(true);
         try {
-          const subs = await getSubInspections(data.pcb_id);
+          const subs = await getSubInspections(data.pcb_id, controller.signal);
+          if (controller.signal.aborted) return;
           setSubInspections(subs);
-        } catch {
+        } catch (err: any) {
+          if (controller.signal.aborted) return;
           setSubInspections([]);
+          setSubError(err.message || "Could not load the other scans for this PCB.");
         } finally {
-          setLoadingSub(false);
+          if (!controller.signal.aborted) setLoadingSub(false);
         }
       }
     } catch (err: any) {
+      if (controller.signal.aborted) return;
       setError(err.message || "Failed to retrieve inspection details.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, [id, authLoading, isAuthenticated, user?.id]);
 
   useEffect(() => {
-    if (id) fetchDetail();
-  }, [id]);
+    fetchDetail();
+    return () => activeRequest.current?.abort();
+  }, [fetchDetail]);
 
   const isDefective = inspection && (
     inspection.status === "FAIL" ||
@@ -298,6 +314,8 @@ export default function InspectionDetailPage() {
                       <Skeleton key={i} className="h-28 w-full rounded-[12px]" />
                     ))}
                   </div>
+                ) : subError ? (
+                  <ErrorState message={subError} onRetry={fetchDetail} />
                 ) : subInspections.length === 0 ? (
                   <div className="p-3 bg-[#F8F9FA] rounded-[10px] border border-gray-200/70 text-xs text-[#718096]">
                     No other sub-inspections recorded for PCB {inspection.pcb_id}.

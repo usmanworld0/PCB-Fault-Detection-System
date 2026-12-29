@@ -41,7 +41,7 @@ import { DEFECT_LABELS, getDefectLabel, DEFECT_COLORS } from "@/lib/constants/de
 import { formatTimeAgo } from "@/lib/utils";
 
 export default function DashboardPage() {
-  const { user: currentUser, role } = useAuth();
+  const { user: currentUser, role, isLoading: authLoading, isAuthenticated } = useAuth();
   const [stats, setStats] = useState<Stats | null>(null);
   const [recentInspections, setRecentInspections] = useState<InspectionListItem[]>([]);
   const [alerts, setAlerts] = useState<Notification[]>([]);
@@ -51,6 +51,7 @@ export default function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
 
   const loadDashboardData = async () => {
+    if (authLoading || !isAuthenticated) return;
     try {
       setError(null);
       const [statsData, inspectionsData, notificationsData, usersData] = await Promise.all([
@@ -76,7 +77,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     loadDashboardData();
-  }, [currentUser?.email, role]);
+  }, [currentUser?.email, role, authLoading, isAuthenticated]);
 
   const handleRefresh = () => {
     setRefreshing(true);

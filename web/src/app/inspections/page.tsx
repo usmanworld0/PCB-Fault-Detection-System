@@ -2,7 +2,7 @@
 
 import modelCatalog from "@/lib/constants/model-catalog.json";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -47,7 +47,7 @@ interface GroupedPCBItem {
 
 export default function InspectionsPage() {
   const router = useRouter();
-  const { role, user } = useAuth();
+  const { role, user, isLoading: authLoading, isAuthenticated } = useAuth();
   const isAdmin = role === "admin";
 
   const [items, setItems] = useState<InspectionListItem[]>([]);
@@ -68,9 +68,11 @@ export default function InspectionsPage() {
   const [model, setModel] = useState<string>("");
   const [defectClass, setDefectClass] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [pcbIdFilter, setPcbIdFilter] = useState<string>("");
   const [limit, setLimit] = useState<number>(50);
   const [offset, setOffset] = useState<number>(0);
+  const activeRequest = useRef<AbortController | null>(null);
 
   const groupedItems: GroupedPCBItem[] = React.useMemo(() => {
     const map = new Map<string, InspectionListItem[]>();
@@ -118,7 +120,11 @@ export default function InspectionsPage() {
     return groups;
   }, [items]);
 
-  const fetchInspections = async () => {
+  const fetchInspections = useCallback(async () => {
+    if (authLoading || !isAuthenticated) return;
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
     setLoading(true);
     setError(null);
     try {
@@ -127,28 +133,39 @@ export default function InspectionsPage() {
         model: model || undefined,
         defect_class: defectClass || undefined,
         pcb_id: pcbIdFilter.trim() || undefined,
-        search: search.trim() || undefined,
-        current_user_role: role || undefined,
+        search: appliedSearch || undefined,
         limit,
         offset,
-      });
+      }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (res.total > 0 && offset >= res.total) {
+        setOffset(Math.floor((res.total - 1) / limit) * limit);
+        return;
+      }
+      if (res.total === 0 && offset > 0) setOffset(0);
       setItems(res.items);
       setTotal(res.total);
     } catch (err: any) {
+      if (controller.signal.aborted) return;
+      setItems([]);
+      setTotal(0);
       setError(err.message || "Failed to load inspection history.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, [authLoading, isAuthenticated, user?.id, status, model, defectClass, pcbIdFilter, appliedSearch, limit, offset]);
 
   useEffect(() => {
     fetchInspections();
-  }, [status, model, defectClass, pcbIdFilter, limit, offset, role]);
+    return () => activeRequest.current?.abort();
+  }, [fetchInspections]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const nextSearch = search.trim();
+    setAppliedSearch(nextSearch);
     setOffset(0);
-    fetchInspections();
+    if (nextSearch === appliedSearch && offset === 0) fetchInspections();
   };
 
   const handleResetFilters = () => {
@@ -157,6 +174,7 @@ export default function InspectionsPage() {
     setDefectClass("");
     setPcbIdFilter("");
     setSearch("");
+    setAppliedSearch("");
     setOffset(0);
   };
 
@@ -231,7 +249,7 @@ export default function InspectionsPage() {
               Inspection History
             </h1>
             <p className="text-xs font-semibold text-[#A0AEC0] mt-0.5">
-              Real-time records and automated optical defect inspection logs
+              Saved inspection records synced from Supabase
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -245,6 +263,7 @@ export default function InspectionsPage() {
             </button>
             <button
               onClick={fetchInspections}
+              disabled={loading}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] text-xs font-bold text-[#2D3748] bg-white hover:bg-gray-50 border border-gray-200/80 shadow-[0px_3.5px_5.5px_rgba(0,0,0,0.02)] transition-colors"
               title="Refresh"
             >
@@ -261,7 +280,7 @@ export default function InspectionsPage() {
               <Search className="absolute left-3.5 top-3 w-4 h-4 text-[#A0AEC0]" />
               <input
                 type="text"
-                placeholder="Search by PCB ID, Inspection ID, or model..."
+                placeholder="Search PCB ID, source, model, or full inspection ID..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 autoComplete="off"
@@ -379,7 +398,9 @@ export default function InspectionsPage() {
             <div className="p-8">
               <EmptyState
                 title="No inspection records found"
-                description="No inspections matched your filter criteria. Try adjusting the search term or resetting the filters."
+                description={status || model || defectClass || pcbIdFilter || appliedSearch
+                  ? "No inspections matched your filters. Try adjusting the search or resetting the filters."
+                  : "No saved inspections are visible to your account. Sync inspections from the station, then refresh."}
               />
             </div>
           ) : (
@@ -573,7 +594,7 @@ export default function InspectionsPage() {
               {/* Pagination Controls */}
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-4 border-t border-gray-100 bg-[#F8F9FA]/50 text-xs text-[#718096] text-center sm:text-left">
                 <div className="text-xs font-semibold text-[#718096]">
-                  Showing <span className="font-bold text-[#2D3748]">{groupedItems.length}</span> PCB units (<span className="font-bold text-[#2D3748]">{total}</span> total scan images)
+                  <span className="font-bold text-[#2D3748]">{groupedItems.length}</span> PCB units on this page · Scans {offset + 1}–{offset + items.length} of <span className="font-bold text-[#2D3748]">{total}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button

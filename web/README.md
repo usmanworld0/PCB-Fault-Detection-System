@@ -2,6 +2,22 @@
 
 The **PCB-Vision Web Platform** is an enterprise-grade web management, monitoring, analytics, and quality-control interface designed to pair seamlessly with the existing Python inspection station and FastAPI backend.
 
+### Inspection data loading
+
+Inspection history, dashboard recent inspections, inspection details, and PCB image navigation
+read Supabase through the authenticated Next.js `/api/data/inspections` route. Configure
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local` or the hosting
+environment. These reads do not require FastAPI or `SUPABASE_SERVICE_KEY`.
+
+The server validates the session and creates a separate Supabase client for that request
+using the user's access token, so database row-level security applies. Authorized accounts
+need SELECT access to their `users` profile, `inspections`, and related `defects`. Permission
+and query failures appear as errors instead of being replaced with empty inspection lists.
+Defect filters run before counting and pagination; list pages count scan images and group
+only the scans on that page by PCB. Opening a PCB loads all its accessible image pages.
+
+Run `npm test`, `npm run typecheck`, and `npm run build` from `web` to verify the data flow.
+
 ---
 
 ## 🏗️ Architecture & Operational Flow

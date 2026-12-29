@@ -58,10 +58,11 @@ export function clearStoredAuth(): void {
   setCachedUser(null);
 }
 
-export async function sameOriginApiFetch<T>(endpoint: string, _retried = false): Promise<T> {
+export async function sameOriginApiFetch<T>(endpoint: string, options: { signal?: AbortSignal } = {}, _retried = false): Promise<T> {
   // Supabase owns the refresh token and rotates access tokens in its own storage.
   // Never let the duplicate pcb_access_token cache override that authoritative session.
   const token = await refreshAccessToken();
+  options.signal?.throwIfAborted();
   if (!token) {
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
       clearStoredAuth();
@@ -74,12 +75,13 @@ export async function sameOriginApiFetch<T>(endpoint: string, _retried = false):
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session_token: token }),
     cache: "no-store",
+    signal: options.signal,
   });
   if (response.status === 401) {
     if (!_retried) {
       const refreshed = await refreshAccessToken(true);
       if (refreshed) {
-        return sameOriginApiFetch<T>(endpoint, true);
+        return sameOriginApiFetch<T>(endpoint, options, true);
       }
     }
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
